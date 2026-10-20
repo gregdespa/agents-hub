@@ -1,5 +1,6 @@
 "use client";
 
+import { Suspense } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { MenuIcon } from "lucide-react";
@@ -7,13 +8,30 @@ import { cn } from "@/lib/utils";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { NAV_ITEMS } from "./nav-items";
 
-function useIsActive() {
+type IsActive = (href: string) => boolean;
+const NONE_ACTIVE: IsActive = () => false;
+
+function useIsActive(): IsActive {
   const pathname = usePathname();
   return (href: string) => pathname === href || pathname.startsWith(`${href}/`);
 }
 
-function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
-  const isActive = useIsActive();
+// Cache Components : usePathname() doit être sous <Suspense>. Les liens s'affichent tout de suite,
+// la mise en évidence de la page courante arrive ensuite.
+function withActive(View: (props: { isActive: IsActive; onNavigate?: () => void }) => React.ReactNode) {
+  function Active(props: { onNavigate?: () => void }) {
+    return <View isActive={useIsActive()} {...props} />;
+  }
+  return function WithActive(props: { onNavigate?: () => void }) {
+    return (
+      <Suspense fallback={<View isActive={NONE_ACTIVE} {...props} />}>
+        <Active {...props} />
+      </Suspense>
+    );
+  };
+}
+
+const NavLinks = withActive(function NavLinksView({ isActive, onNavigate }) {
   return (
     <nav className="flex flex-col gap-0.5">
       {NAV_ITEMS.map(({ href, label, icon: Icon }) => (
@@ -32,7 +50,7 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
       ))}
     </nav>
   );
-}
+});
 
 export function SidebarNav() {
   return (
@@ -64,8 +82,7 @@ export function MobileMenu() {
   );
 }
 
-export function BottomNav() {
-  const isActive = useIsActive();
+export const BottomNav = withActive(function BottomNavView({ isActive }) {
   return (
     <nav className="fixed inset-x-0 bottom-0 z-40 flex border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
       {NAV_ITEMS.filter((item) => item.mobile).map(({ href, label, icon: Icon }) => (
@@ -83,4 +100,4 @@ export function BottomNav() {
       ))}
     </nav>
   );
-}
+});

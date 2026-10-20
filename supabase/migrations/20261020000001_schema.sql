@@ -270,7 +270,7 @@ create table public.book_notes (
   summary_md text not null,
   key_ideas jsonb not null default '[]'::jsonb,
   practices jsonb not null default '[]'::jsonb,
-  -- [{"id":"q1","question":"…","answer":"…","next_review_at":"2026-10-21","box":1}]
+  -- [{"id":"q1","question":"…","answer":"…","next_review_at":"2026-10-21","box":0}] ; box 0..3 = intervalles 1, 3, 7, 21 jours
   quiz jsonb not null default '[]'::jsonb,
   basis text not null check (basis in ('provided_text', 'general_knowledge'))
 );

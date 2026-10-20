@@ -34,7 +34,7 @@ Lire avec `docs/spec.md`. Interface et textes en français ; code, tables, colon
   file `fire_requests`, la limite horaire et les réessais. Afficher le résultat (`sent`, `pending`, `coalesced`,
   `failed`, `refused`) en toast.
 - Temps réel : `<RealtimeRefresh tables={[...]} channel="nom" />` (`@/components/realtime-refresh`) rafraîchit
-  la page. Tables publiées : notifications, approvals, briefings, agent_runs, tasks, meals, fire_requests.
+  la page. Toutes les tables sont publiées sauf settings, goals, books et body_metrics.
 - Dates : fuseau Europe/Paris via `@/lib/format` (`todayParis`, `parisDayRange`, `formatDate`…).
 - Libellés français des statuts : `@hapaxio/shared/constants`. Ne pas les redéfinir.
 

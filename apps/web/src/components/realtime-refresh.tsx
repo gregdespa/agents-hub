@@ -6,7 +6,7 @@ import type { TableName } from "@hapaxio/shared/database";
 import { createClient } from "@/lib/supabase/client";
 
 // Rafraîchit la page serveur quand une des tables change (Supabase Realtime, RLS appliquée).
-// Tables publiées : notifications, approvals, briefings, agent_runs, tasks, meals, fire_requests.
+// Tables publiées : toutes sauf settings, goals, books, body_metrics (voir supabase/migrations).
 export function RealtimeRefresh({ tables, channel }: { tables: TableName[]; channel: string }) {
   const router = useRouter();
   const key = tables.join(",");
