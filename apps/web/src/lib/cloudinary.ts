@@ -125,3 +125,29 @@ export async function destroyAsset(publicId: string, resourceType: ResourceType 
     return false;
   }
 }
+
+export type ServerUpload = { publicId: string; version: number; format: string | null; url: string };
+
+// Envoi depuis le serveur (photo reçue par le bot Telegram) : même dossier et même livraison
+// authentifiée que les envois du navigateur, et la même URL signée en retour.
+export async function uploadImageFromServer(kind: "meal", data: Buffer): Promise<ServerUpload> {
+  configure();
+  const { folder, resourceType } = UPLOAD_KINDS[kind];
+  const result = await new Promise<{ public_id: string; version: number; format?: string }>((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(
+      { folder, type: "authenticated", resource_type: resourceType, timeout: 60_000 },
+      (error, res) => {
+        if (error || !res) reject(new Error(error?.message ?? "Envoi Cloudinary impossible"));
+        else resolve(res);
+      },
+    );
+    stream.end(data);
+  });
+  const format = result.format ?? null;
+  return {
+    publicId: result.public_id,
+    version: result.version,
+    format,
+    url: signedDeliveryUrl(result.public_id, result.version, format, resourceType),
+  };
+}

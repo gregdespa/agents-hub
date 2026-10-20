@@ -8,7 +8,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 // Tâche planifiée (Vercel Cron, toutes les 10 minutes ; voir vercel.json et README) :
 //  (a) rejoue les déclenchements en attente dont l'heure de réessai est passée ;
 //  (b) filet de sécurité nutrition : relance l'analyse si des photos attendent depuis plus de 10 minutes ;
-//  (c) une fois par jour (créneau 03:00-03:09 heure de Paris, ou ?daily=1), purge les leads perdus depuis 12 mois.
+//  (c) publication LinkedIn opt-in : déclenche l'agent social si un post approuvé avec auto_publish est dû ;
+//  (d) une fois par jour (créneau 03:00-03:09 heure de Paris, ou ?daily=1), purge les leads perdus depuis 12 mois.
 // Vercel envoie `Authorization: Bearer <CRON_SECRET>` quand la variable CRON_SECRET est définie.
 
 const REPLAY_BATCH = 20;
@@ -22,6 +23,10 @@ const NUTRITION_MAX_RELAUNCHES = 3;
 const NUTRITION_TEXT =
   "Relance automatique : des photos de repas attendent une analyse depuis plus de 10 minutes. " +
   "Analyse les repas en statut pending_analysis.";
+
+const SOCIAL_RECENT_MINUTES = 30;
+const SOCIAL_PUBLISH_TEXT =
+  "Publication programmée : publie les posts approuvés dont auto_publish = true et scheduled_for est passé.";
 
 type Admin = ReturnType<typeof createAdminClient>;
 
@@ -152,7 +157,35 @@ async function nutritionSafetyNet(supabase: Admin): Promise<{ stalePending: bool
   return { stalePending: true, outcome: outcome.status };
 }
 
-// (c) Rétention des leads perdus (spec, Sécurité > Prospection).
+// (c) Publication LinkedIn opt-in (auto_publish coché par Grégoire, post par post).
+async function socialAutoPublish(supabase: Admin): Promise<{ due: number; outcome: FireOutcome["status"] | null }> {
+  const { count: due, error } = await supabase
+    .from("social_posts")
+    .select("id", { count: "exact", head: true })
+    .eq("status", "approved")
+    .eq("auto_publish", true)
+    .lte("scheduled_for", new Date().toISOString())
+    .is("published_url", null);
+  if (error) throw new Error(`lecture social_posts : ${error.message}`);
+  if (!due) return { due: 0, outcome: null };
+
+  // Une demande en file ou récente suffit : la routine publie tous les posts dus.
+  const recentSince = new Date(Date.now() - SOCIAL_RECENT_MINUTES * 60_000).toISOString();
+  const { count: inFlight, error: fireError } = await supabase
+    .from("fire_requests")
+    .select("id", { count: "exact", head: true })
+    .eq("agent_slug", "social")
+    .or(`status.eq.pending,created_at.gte."${recentSince}"`);
+  if (fireError) throw new Error(`lecture fire_requests : ${fireError.message}`);
+  if (inFlight) return { due, outcome: null };
+
+  const outcome = await requestFire(supabase, "social", SOCIAL_PUBLISH_TEXT, {
+    coalesceSeconds: SOCIAL_RECENT_MINUTES * 60,
+  });
+  return { due, outcome: outcome.status };
+}
+
+// (d) Rétention des leads perdus (spec, Sécurité > Prospection).
 async function purgeLostLeads(supabase: Admin) {
   const { data, error } = await supabase.rpc("purge_lost_leads");
   if (error) throw new Error(`purge_lost_leads : ${error.message}`);
@@ -179,6 +212,7 @@ export async function GET(request: NextRequest) {
 
   const replay = await step("rejeu", () => replayPending(supabase));
   const nutrition = await step("nutrition", () => nutritionSafetyNet(supabase));
+  const socialPublish = await step("social", () => socialAutoPublish(supabase));
 
   const { hour, minute } = parisClock();
   const dailySlot = (hour === 3 && minute < 10) || request.nextUrl.searchParams.get("daily") === "1";
@@ -190,6 +224,7 @@ export async function GET(request: NextRequest) {
       at: new Date().toISOString(),
       replay,
       nutrition,
+      socialPublish,
       daily: dailySlot ? { purgedLeads } : null,
       errors,
     },

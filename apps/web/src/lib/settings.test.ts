@@ -228,3 +228,30 @@ describe("paramètres à compléter", () => {
     expect(missingSettings(SETTING_DEFAULTS, goals).some((m) => m.id === "goal_nutrition")).toBe(true);
   });
 });
+
+describe("telegram", () => {
+  it("n'est pas modifiable par l'enregistrement générique", () => {
+    expect(isEditableSettingKey("telegram")).toBe(false);
+  });
+
+  it("accepte un compte lié ou un code en attente, refuse un code mal formé", () => {
+    expect(
+      validateSetting("telegram", {
+        chat_id: 123456789,
+        link_code: null,
+        bot_username: "hapaxio_bot",
+        linked_at: "2026-10-21T10:00:00.000Z",
+      }).ok,
+    ).toBe(true);
+    expect(
+      validateSetting("telegram", { chat_id: null, link_code: "a".repeat(32), bot_username: null, linked_at: null }).ok,
+    ).toBe(true);
+    expect(
+      validateSetting("telegram", { chat_id: null, link_code: "court", bot_username: null, linked_at: null }).ok,
+    ).toBe(false);
+  });
+
+  it("absent en base : non lié", () => {
+    expect(readSettings([]).values.telegram).toEqual({ chat_id: null, link_code: null, bot_username: null, linked_at: null });
+  });
+});

@@ -8,9 +8,12 @@ import { GoalsSection } from "@/components/settings/goals-section";
 import { MissingCard } from "@/components/settings/missing-card";
 import { SettingsSection } from "@/components/settings/section";
 import { CvEditor, StageCriteriaForm } from "@/components/settings/stage-forms";
+import { TelegramSection, type TelegramStatus } from "@/components/settings/telegram-section";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { requireUser } from "@/lib/auth";
 import { SETTING_LABELS, missingSettings, readSettings } from "@/lib/settings";
+import { isTelegramConfigured, publicUrlProblem, siteUrl } from "@/lib/telegram";
+import { linkCodeValid } from "@/lib/telegram-bot";
 
 export const metadata: Metadata = { title: "Réglages" };
 
@@ -24,20 +27,37 @@ const SECTIONS = [
   { id: "stage", label: "Stage" },
   { id: "cv", label: "CV" },
   { id: "veille", label: "Veille" },
+  { id: "telegram", label: "Telegram" },
   { id: "donnees", label: "Données" },
 ];
 
 export default async function SettingsPage() {
   const { supabase } = await requireUser();
-  const [settingsRes, goalsRes] = await Promise.all([
-    supabase.from("settings").select("key, value"),
+  const [settingsRes, goalsRes, pushRes] = await Promise.all([
+    supabase.from("settings").select("key, value, updated_at"),
     supabase.from("goals").select("id, domain, title, target, active, created_at").order("created_at"),
+    supabase.rpc("push_configured"),
   ]);
 
   const { values, invalid } = readSettings(settingsRes.data ?? []);
   const goals = goalsRes.data ?? [];
   const missing = missingSettings(values, goals);
   const loadError = settingsRes.error ?? goalsRes.error;
+
+  const telegram = values.telegram;
+  const telegramUpdatedAt = settingsRes.data?.find((r) => r.key === "telegram")?.updated_at ?? null;
+  const telegramStatus: TelegramStatus = {
+    botConfigured: isTelegramConfigured(),
+    pushConfigured: pushRes.data === true,
+    urlProblem: publicUrlProblem(siteUrl()),
+    botUsername: telegram.bot_username,
+    linked: telegram.chat_id !== null,
+    linkedAt: telegram.linked_at,
+    pendingLink:
+      telegram.link_code && telegram.bot_username && linkCodeValid(telegramUpdatedAt)
+        ? `https://t.me/${telegram.bot_username}?start=${telegram.link_code}`
+        : null,
+  };
 
   return (
     <div className="space-y-6">
@@ -135,6 +155,14 @@ export default async function SettingsPage() {
 
         <SettingsSection id="veille" title="Sources de veille" description="Pages lues chaque matin par l'agent de veille.">
           <NewsSourcesForm value={values.news_sources} />
+        </SettingsSection>
+
+        <SettingsSection
+          id="telegram"
+          title="Telegram"
+          description="Un bot personnel pour recevoir les alertes et parler à tes agents depuis ton téléphone."
+        >
+          <TelegramSection status={telegramStatus} />
         </SettingsSection>
 
         <SettingsSection id="fuseau" title="Fuseau horaire">

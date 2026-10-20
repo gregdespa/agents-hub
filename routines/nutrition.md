@@ -4,7 +4,7 @@
 | --- | --- |
 | Nom de la routine | `nutrition` |
 | Déclencheurs | API (à chaque photo de repas, regroupées par minute ; relance automatique par `/api/cron/tick`) ; horaire `0 17 * * 0` (dimanche 17:00, bilan de la semaine), fuseau Europe/Paris |
-| Connecteurs | Supabase (projet hapaxio) uniquement. Ni Gmail ni agenda |
+| Connecteurs | claude.ai : Supabase (projet hapaxio) uniquement. Ni Gmail, ni agenda, ni Composio, ni Telegram (le serveur renvoie le résultat des photos envoyées par Telegram) |
 | Réseau | Autoriser `res.cloudinary.com` (téléchargement des photos), sinon l'analyse est impossible |
 | Modèle conseillé | Sonnet (vision suffisante) |
 | Variables Vercel | `ROUTINE_URL_NUTRITION`, `ROUTINE_TOKEN_NUTRITION` |
@@ -24,9 +24,14 @@ select now() as started_at, (now() at time zone 'Europe/Paris')::date as today,
        extract(hour from now() at time zone 'Europe/Paris') as hour;
 select domain, title, target from public.goals where active and domain = 'nutrition';
 select started_at, status, summary, error from public.agent_runs where agent_slug = 'nutrition' order by started_at desc limit 5;
-select id, eaten_at, photo_url, description, user_correction from public.meals
+select id, eaten_at, photo_url, description, user_correction, source from public.meals
   where status = 'pending_analysis' order by eaten_at limit 20;
 ```
+
+`source = 'telegram'` : la photo a été envoyée par Telegram. Quand la ligne passe en `analyzed`, la base
+prévient le serveur, qui renvoie le résultat sur Telegram (description, kcal, fourchette, macros) : soigne
+donc la description, et ne crée pas de notification pour annoncer le résultat. Tu ne contactes jamais
+Telegram toi-même. Ne modifie jamais `source`.
 
 **Mode.** Avec un bloc `routine-fire-payload` (nouvelle photo, relance automatique ou demande), traite la
 demande décrite dans le bloc routine-fire-payload : en pratique, analyse tous les repas en attente (étape 1),
@@ -66,7 +71,9 @@ where id = '…' and status = 'pending_analysis';
    (une seule par exécution) « Photo de repas illisible : ajoute une description dans /health ».
    S'il existe déjà une ligne `agent_runs` nutrition en erreur pour ce même repas (son id figure dans le
    `summary`), passe ce repas en `status = 'analyzed'` sans estimation (kcal null) pour qu'il ne soit plus
-   relancé ; mets l'id du repas dans le `summary` du journal.
+   relancé ; si `description` est vide, écris « Photo illisible : estimation impossible » (c'est ce que
+   Grégoire recevra sur Telegram pour une photo envoyée par Telegram) ; mets l'id du repas dans le `summary`
+   du journal.
 
 ### Étape 2 — Bilan de la semaine (dimanche 17:00)
 

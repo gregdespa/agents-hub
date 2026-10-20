@@ -13,10 +13,18 @@ import {
 import { toast } from "sonner";
 import { APPROVAL_STATUS_LABELS, POST_PROJECT_LABELS, POST_STATUS_LABELS } from "@hapaxio/shared/constants";
 import type { ApprovalStatus, PostProject, SocialPostRow } from "@hapaxio/shared/database";
-import { approvePost, markPublished, reopenPost, savePost, type PostFields } from "@/app/(app)/social/actions";
+import {
+  approvePost,
+  markPublished,
+  reopenPost,
+  savePost,
+  setAutoPublish,
+  type PostFields,
+} from "@/app/(app)/social/actions";
 import { Markdown } from "@/components/markdown";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -24,6 +32,7 @@ import { SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import { formatDateTime } from "@/lib/format";
 import { LANGUAGE_LABELS, platformLabel } from "@/lib/settings";
 import { isoToParisLocal } from "./paris-time";
 import { charLimit } from "./platforms";
@@ -56,6 +65,33 @@ export function PostEditor({ post, approvalStatus, platforms, onClose }: Props) 
   const over = limit !== null && length > limit;
   const platformOptions = platforms.includes(form.platform) ? platforms : [...platforms, form.platform];
   const published = post.status === "published";
+  const [autoPublish, setAutoPublishState] = useState(post.auto_publish);
+  // Case visible pour un post LinkedIn approuvé (ou déjà coché), tant qu'il n'est pas publié.
+  const showAutoPublish = post.platform === "linkedin" && !published && (post.status === "approved" || autoPublish);
+  // Heure d'ouverture de la feuille (lue une fois : le rendu reste pur).
+  const [openedAt] = useState(() => Date.now());
+  const scheduledPast = post.scheduled_for !== null && new Date(post.scheduled_for).getTime() <= openedAt;
+  const autoPublishBlocker = autoPublish
+    ? null
+    : dirty
+      ? "Enregistre d'abord tes modifications."
+      : !post.scheduled_for
+        ? "Indique une date de publication et enregistre."
+        : null;
+
+  function toggleAutoPublish(enabled: boolean) {
+    setError(null);
+    startTransition(async () => {
+      const res = await setAutoPublish(post.id, enabled);
+      if (!res.ok) {
+        setError(res.error);
+        toast.error(res.error);
+        return;
+      }
+      setAutoPublishState(enabled);
+      toast.success(enabled ? "Publication automatique activée" : "Publication automatique annulée");
+    });
+  }
 
   function run(action: () => Promise<{ ok: true } | { ok: false; error: string }>, success: string, close = false) {
     setError(null);
@@ -90,7 +126,9 @@ export function PostEditor({ post, approvalStatus, platforms, onClose }: Props) 
           </Badge>
         </SheetTitle>
         <SheetDescription>
-          Rien n&apos;est publié automatiquement : copie le texte, publie-le toi-même, puis marque-le publié.
+          {autoPublish && !published
+            ? "Publication automatique sur LinkedIn activée pour ce post."
+            : "Rien n'est publié sans ton accord : copie le texte et publie-le toi-même, ou active la publication automatique (LinkedIn, post approuvé)."}
         </SheetDescription>
       </SheetHeader>
 
@@ -242,6 +280,38 @@ export function PostEditor({ post, approvalStatus, platforms, onClose }: Props) 
               >
                 Valider
               </Button>
+            </div>
+          </div>
+        )}
+
+        {showAutoPublish && (
+          <div className="space-y-2 rounded-lg border p-3">
+            <div className="flex items-start gap-3">
+              <Checkbox
+                id="post-auto-publish"
+                className="mt-0.5"
+                checked={autoPublish}
+                disabled={pending || autoPublishBlocker !== null}
+                onCheckedChange={(v) => toggleAutoPublish(v === true)}
+              />
+              <div className="min-w-0 space-y-1">
+                <Label htmlFor="post-auto-publish" className="leading-snug">
+                  Publier automatiquement sur LinkedIn à l&apos;heure prévue
+                </Label>
+                <p className="text-xs text-muted-foreground">
+                  L&apos;agent Réseaux sociaux publiera le texte enregistré, tel quel et sans autre validation, sur ton
+                  compte LinkedIn
+                  {post.scheduled_for ? ` peu après le ${formatDateTime(post.scheduled_for)} (heure de Paris)` : " à la date prévue"}
+                  . Décoche pour annuler tant que le post n&apos;est pas publié.
+                </p>
+                {autoPublishBlocker && <p className="text-xs text-destructive">{autoPublishBlocker}</p>}
+                {!autoPublishBlocker && scheduledPast && (
+                  <p className="text-xs text-destructive">
+                    L&apos;heure prévue est passée : {autoPublish ? "la publication part" : "si tu coches, la publication partira"} au
+                    prochain passage (10 minutes au plus).
+                  </p>
+                )}
+              </div>
             </div>
           </div>
         )}

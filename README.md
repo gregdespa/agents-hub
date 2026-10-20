@@ -131,6 +131,34 @@ environnement réseau.
 Suivre [routines/SETUP.md](routines/SETUP.md) : création des 8 routines sur claude.ai, prompts à coller
 (`node routines/build.ts`), déclencheurs, connecteurs, jetons et variables Vercel, répartition des horaires.
 
+### 5. Telegram (facultatif)
+
+Un bot personnel sert d'interface mobile : alertes, briefings, photos de repas, demandes à Jarvis.
+
+1. Dans Telegram, écrire à **@BotFather** : `/newbot`, choisir un nom et un identifiant (`…_bot`), relever le
+   jeton. Facultatif : `/setcommands` avec `aujourdhui - Priorités et tâches du jour` et `aide - Commandes`.
+2. Sur Vercel : `TELEGRAM_BOT_TOKEN` (le jeton) et `TELEGRAM_WEBHOOK_SECRET` (chaîne aléatoire, lettres,
+   chiffres, `_` et `-` : `openssl rand -hex 32`). `NEXT_PUBLIC_SITE_URL` doit être l'URL publique en https
+   (Telegram ne joint pas `localhost`) et `CRON_SECRET` doit être défini. Redéployer.
+3. Dans `/settings` > Telegram : **Connecter Telegram**. Le serveur enregistre le webhook
+   (`/api/telegram`), configure l'envoi des alertes par la base (`/api/push`, via `pg_net`) et affiche un lien
+   `t.me/<bot>?start=<code>` valable 30 minutes. L'ouvrir sur le téléphone et appuyer sur Démarrer : le bot
+   répond « Connecté à hapaxio ». **Envoyer un message test** pour vérifier, **Délier** pour couper.
+
+Commandes : `/aujourdhui` (priorités du briefing et tâches 1 et 2), `/aide`. Une photo (avec légende
+facultative) devient un repas analysé par l'agent nutrition, et le résultat revient dans Telegram. Tout autre
+texte est transmis à Jarvis, qui répond par une notification poussée sur Telegram. Le bot reçoit aussi les
+urgences et les briefings du matin et du soir. Seul le compte lié est écouté ; les autres messages sont ignorés.
+Après un changement de `CRON_SECRET` ou de domaine, cliquer de nouveau sur Connecter.
+
+### Publication LinkedIn (opt-in)
+
+Rien n'est publié par défaut. Dans `/social`, un post LinkedIn **approuvé** et **planifié** propose la case
+« Publier automatiquement sur LinkedIn à l'heure prévue » (badge « publication auto » sur la carte). La tâche
+planifiée déclenche alors l'agent social une fois l'heure passée ; il ne publie que ces posts-là. La case se
+décoche tant que le post n'est pas publié ; repasser le post en brouillon, retirer sa date ou changer de
+plateforme la décoche aussi. La routine social doit disposer d'un connecteur LinkedIn pour publier.
+
 ## Tests
 
 ```bash
@@ -148,7 +176,9 @@ node routines/build.ts                   # régénère et vérifie les prompts d
   claude.ai (*Generate token*), puis se remplace sur Vercel. Idem pour `CRON_SECRET`, `INGEST_SECRET`, la clé
   secrète Supabase et le secret Cloudinary : en cas de doute, les renouveler.
 - **Base** : RLS sur chaque table, inscriptions désactivées, un seul propriétaire ; la clé secrète ne sert
-  qu'aux routes sans session (cron, ingestion), qui vérifient leur propre secret à temps constant.
+  qu'aux routes sans session (cron, ingestion, webhook Telegram, push), qui vérifient leur propre secret à
+  temps constant. Le jeton du bot Telegram reste sur le serveur ; le webhook exige l'en-tête
+  `X-Telegram-Bot-Api-Secret-Token`.
 - **Agents** : connecteurs au strict nécessaire (Gmail sans envoi ni suppression), contenu externe traité
   comme une donnée, toute action extérieure soumise à validation dans `/inbox`. L'endpoint d'ingestion refuse
   les suppressions et les colonnes de décision (statut des validations, publication, corrections de repas).

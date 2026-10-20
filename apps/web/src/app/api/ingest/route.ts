@@ -35,7 +35,7 @@ const MAX_SELECT = 200;
 const ALWAYS_FORBIDDEN = ["id", "owner_id", "created_at"];
 const FORBIDDEN_BY_TABLE: Partial<Record<string, string[]>> = {
   approvals: ["status", "decided_at", "decision_note"],
-  social_posts: ["status", "published_url"],
+  social_posts: ["status", "published_url", "auto_publish"],
   meals: ["user_correction", "photo_url", "photo_public_id", "eaten_at"],
 };
 // En mise à jour : on ne déplace pas un brouillon vers une autre ligne.

@@ -4,7 +4,7 @@
 | --- | --- |
 | Nom de la routine | `sport` |
 | Déclencheurs | API (après chaque séance enregistrée, bouton « Lancer maintenant ») ; horaire `0 19 * * 0` (dimanche 19:00, plan de la semaine suivante et bilan), fuseau Europe/Paris |
-| Connecteurs | Supabase (projet hapaxio) uniquement |
+| Connecteurs | claude.ai : Supabase (projet hapaxio) uniquement. Ni Composio, ni Gmail, ni agenda. Pas d'import Strava (aucun connecteur disponible) |
 | Réseau | Accès par défaut |
 | Modèle conseillé | Sonnet |
 | Variables Vercel | `ROUTINE_URL_SPORT`, `ROUTINE_TOKEN_SPORT` |

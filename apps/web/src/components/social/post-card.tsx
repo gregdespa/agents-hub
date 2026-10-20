@@ -55,6 +55,11 @@ export function PostCard({
             >
               {POST_STATUS_LABELS[post.status]}
             </Badge>
+            {post.auto_publish && post.status === "approved" && (
+              <Badge variant="outline" className="h-4 border-primary/60 px-1.5 text-[10px] text-primary">
+                publication auto
+              </Badge>
+            )}
           </div>
         </button>
       </SheetTrigger>

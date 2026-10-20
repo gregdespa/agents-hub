@@ -1,11 +1,22 @@
 "use server";
 
+import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import type { Json } from "@hapaxio/shared/database";
 import { getSessionOrThrow } from "@/lib/auth";
 import { destroyAsset, publicIdFromDeliveryUrl } from "@/lib/cloudinary";
 import { firstIssue, goalInputSchema, isEditableSettingKey, validateSetting } from "@/lib/settings";
+import {
+  TEST_MESSAGE,
+  getMe,
+  isTelegramConfigured,
+  publicUrlProblem,
+  sendMessage,
+  setWebhook,
+  siteUrl,
+} from "@/lib/telegram";
+import { loadTelegramSetting, saveTelegramSetting } from "@/lib/telegram-bot";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 
@@ -112,4 +123,73 @@ export async function deleteHealthData(confirmation: string): Promise<DeleteHeal
   revalidatePath("/settings");
   revalidatePath("/health");
   return { ok: true, deleted, photos: photosLeft };
+}
+
+// ---------------------------------------------------------------------------
+// Telegram
+// ---------------------------------------------------------------------------
+
+export type ConnectTelegramResult = { ok: true; link: string; botUsername: string } | { ok: false; error: string };
+
+function refuse(error: string) {
+  return { ok: false as const, error };
+}
+
+function errorMessage(err: unknown, fallback: string) {
+  return err instanceof Error ? err.message : fallback;
+}
+
+// Branche le bot : webhook vers /api/telegram, envoi des notifications par la base vers /api/push,
+// puis code de liaison à usage unique (lien t.me/<bot>?start=<code>, valable 30 minutes).
+export async function connectTelegram(): Promise<ConnectTelegramResult> {
+  const { supabase } = await getSessionOrThrow();
+  if (!isTelegramConfigured()) return refuse("TELEGRAM_BOT_TOKEN ou TELEGRAM_WEBHOOK_SECRET manquant sur le serveur");
+  const cronSecret = process.env.CRON_SECRET;
+  if (!cronSecret) return refuse("CRON_SECRET manquant sur le serveur");
+  const site = siteUrl();
+  const problem = publicUrlProblem(site);
+  if (problem || !site) return refuse(problem ?? "NEXT_PUBLIC_SITE_URL manquant");
+
+  try {
+    const me = await getMe();
+    await setWebhook(`${site}/api/telegram`);
+
+    const { error: pushError } = await supabase.rpc("configure_push", { p_url: `${site}/api/push`, p_secret: cronSecret });
+    if (pushError) return refuse(`Configuration de l'envoi : ${pushError.message}`);
+
+    const { value } = await loadTelegramSetting(supabase);
+    const code = randomBytes(24).toString("base64url");
+    // Le compte déjà lié reste lié jusqu'à ce que le nouveau lien soit utilisé.
+    await saveTelegramSetting(supabase, { ...value, link_code: code, bot_username: me.username });
+
+    revalidatePath("/settings");
+    return { ok: true, link: `https://t.me/${me.username}?start=${code}`, botUsername: me.username };
+  } catch (err) {
+    return refuse(errorMessage(err, "Connexion à Telegram impossible"));
+  }
+}
+
+export async function sendTelegramTest(): Promise<ActionResult> {
+  const { supabase } = await getSessionOrThrow();
+  if (!isTelegramConfigured()) return fail("Bot non configuré sur le serveur");
+  try {
+    const { value } = await loadTelegramSetting(supabase);
+    if (value.chat_id === null) return fail("Aucun compte Telegram lié");
+    await sendMessage(value.chat_id, TEST_MESSAGE);
+    return { ok: true };
+  } catch (err) {
+    return fail(errorMessage(err, "Envoi impossible"));
+  }
+}
+
+export async function unlinkTelegram(): Promise<ActionResult> {
+  const { supabase } = await getSessionOrThrow();
+  try {
+    const { value } = await loadTelegramSetting(supabase);
+    await saveTelegramSetting(supabase, { ...value, chat_id: null, link_code: null, linked_at: null });
+  } catch (err) {
+    return fail(errorMessage(err, "Opération impossible"));
+  }
+  revalidatePath("/settings");
+  return { ok: true };
 }

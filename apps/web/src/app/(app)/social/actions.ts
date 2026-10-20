@@ -17,6 +17,7 @@ export type FireResult =
 type Supabase = Awaited<ReturnType<typeof getSessionOrThrow>>["supabase"];
 
 const uuid = z.uuid();
+const AUTO_PUBLISH_PLATFORM = "linkedin";
 
 const postFieldsSchema = z.object({
   draft_md: z
@@ -45,7 +46,12 @@ function parseFields(input: unknown) {
     scheduled_for = parisLocalToIso(scheduled_local.trim());
     if (!scheduled_for) return { ok: false as const, error: "Date de planification invalide" };
   }
-  return { ok: true as const, update: { ...rest, scheduled_for } };
+  // La publication automatique n'existe que pour LinkedIn, à une date donnée : sinon elle est retirée.
+  const autoPublishAllowed = rest.platform === AUTO_PUBLISH_PLATFORM && scheduled_for !== null;
+  return {
+    ok: true as const,
+    update: { ...rest, scheduled_for, ...(autoPublishAllowed ? {} : { auto_publish: false }) },
+  };
 }
 
 function revalidate() {
@@ -145,8 +151,48 @@ export async function markPublished(id: string, url: string): Promise<ActionResu
 export async function reopenPost(id: string): Promise<ActionResult> {
   const { supabase } = await getSessionOrThrow();
   if (!uuid.safeParse(id).success) return { ok: false, error: "Post introuvable" };
-  const { error } = await supabase.from("social_posts").update({ status: "draft", published_url: null }).eq("id", id);
+  // Un brouillon ne peut pas être publié automatiquement (contrainte social_posts_auto_publish_approved).
+  const { error } = await supabase
+    .from("social_posts")
+    .update({ status: "draft", published_url: null, auto_publish: false })
+    .eq("id", id);
   if (error) return { ok: false, error: error.message };
+  revalidate();
+  return { ok: true };
+}
+
+// Publication LinkedIn opt-in, post par post (spec, Réseaux sociaux) : l'agent social ne publie que les
+// posts approuvés dont auto_publish = true, à l'heure prévue. Décochable tant que le post n'est pas publié.
+export async function setAutoPublish(id: string, enabled: boolean): Promise<ActionResult> {
+  const { supabase } = await getSessionOrThrow();
+  if (!uuid.safeParse(id).success || typeof enabled !== "boolean") return { ok: false, error: "Requête invalide" };
+
+  const { data: post, error: readError } = await supabase
+    .from("social_posts")
+    .select("platform, status, scheduled_for, published_url")
+    .eq("id", id)
+    .maybeSingle();
+  if (readError) return { ok: false, error: readError.message };
+  if (!post) return { ok: false, error: "Post introuvable" };
+  if (post.status === "published" || post.published_url) return { ok: false, error: "Post déjà publié" };
+
+  if (enabled) {
+    if (post.platform !== AUTO_PUBLISH_PLATFORM) return { ok: false, error: "Publication automatique : LinkedIn uniquement" };
+    if (post.status !== "approved") return { ok: false, error: "Approuve le post avant d'activer la publication" };
+    if (!post.scheduled_for) return { ok: false, error: "Indique une date de publication et enregistre" };
+  }
+
+  const { data, error } = await supabase
+    .from("social_posts")
+    .update({ auto_publish: enabled })
+    .eq("id", id)
+    .neq("status", "published")
+    .is("published_url", null)
+    .in("status", enabled ? ["approved"] : ["draft", "approved"])
+    .select("id")
+    .maybeSingle();
+  if (error) return { ok: false, error: error.message };
+  if (!data) return { ok: false, error: "Le post a changé entre-temps : recharge la page" };
   revalidate();
   return { ok: true };
 }

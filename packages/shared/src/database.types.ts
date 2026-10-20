@@ -104,6 +104,8 @@ export type NotificationRow = Base & {
   link: string | null;
   read_at: string | null;
   pushed_at: string | null;
+  // Poussée sur Telegram même si elle n'est pas urgente (réponse de Jarvis à une demande Telegram).
+  push: boolean;
 };
 export type LeadRow = Base & {
   project: LeadProject;
@@ -143,6 +145,8 @@ export type SocialPostRow = Base & {
   status: PostStatus;
   published_url: string | null;
   source_facts: string | null;
+  // Publication par l'agent social via LinkedIn à scheduled_for, cochée explicitement par Grégoire, post par post.
+  auto_publish: boolean;
 };
 export type MealRow = Base & {
   eaten_at: string;
@@ -158,6 +162,7 @@ export type MealRow = Base & {
   confidence: number | null;
   status: MealStatus;
   user_correction: MealCorrection | null;
+  source: "web" | "telegram";
 };
 export type WorkoutRow = Base & {
   date: string;
@@ -224,7 +229,7 @@ export type Database = {
       briefings: Table<BriefingRow, "date" | "section" | "plan">;
       tasks: Table<TaskRow, "notes" | "due_at" | "status" | "project" | "priority" | "source" | "done_at">;
       approvals: Table<ApprovalRow, "payload" | "status" | "decided_at" | "decision_note" | "ref_table" | "ref_id">;
-      notifications: Table<NotificationRow, "agent_slug" | "level" | "body" | "link" | "read_at" | "pushed_at">;
+      notifications: Table<NotificationRow, "agent_slug" | "level" | "body" | "link" | "read_at" | "pushed_at" | "push">;
       leads: Table<
         LeadRow,
         | "contact_name"
@@ -245,7 +250,7 @@ export type Database = {
       >;
       social_posts: Table<
         SocialPostRow,
-        "language" | "media_url" | "scheduled_for" | "status" | "published_url" | "source_facts"
+        "language" | "media_url" | "scheduled_for" | "status" | "published_url" | "source_facts" | "auto_publish"
       >;
       meals: Table<
         MealRow,
@@ -262,6 +267,7 @@ export type Database = {
         | "confidence"
         | "status"
         | "user_correction"
+        | "source"
       >;
       workouts: Table<WorkoutRow, "status" | "exercises" | "duration_min" | "rpe" | "notes" | "coach_comment">;
       body_metrics: Table<BodyMetricRow, "date" | "weight_kg" | "measures" | "notes">;
@@ -281,6 +287,8 @@ export type Database = {
       owner_id: { Args: Record<PropertyKey, never>; Returns: string };
       is_owner: { Args: Record<PropertyKey, never>; Returns: boolean };
       purge_lost_leads: { Args: Record<PropertyKey, never>; Returns: number };
+      configure_push: { Args: { p_url: string; p_secret: string }; Returns: undefined };
+      push_configured: { Args: Record<PropertyKey, never>; Returns: boolean };
     };
     Enums: { [_ in never]: never };
     CompositeTypes: { [_ in never]: never };

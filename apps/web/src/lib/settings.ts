@@ -132,6 +132,22 @@ export const newsSourcesSchema = z
   .max(50, { error: "50 sources au plus" })
   .transform((l) => unique(l));
 
+// Liaison du bot Telegram : écrite uniquement par les actions dédiées de /settings et par le webhook.
+// link_code : code à usage unique du lien t.me/<bot>?start=<code>, effacé une fois le compte lié.
+export const telegramSchema = z.object({
+  chat_id: z.number().int().nullable(),
+  link_code: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{16,64}$/, { error: "Code de liaison invalide" })
+    .nullable(),
+  bot_username: z
+    .string()
+    .regex(/^\w{3,64}$/, { error: "Nom du bot invalide" })
+    .nullable(),
+  linked_at: z.iso.datetime({ offset: true }).nullable(),
+});
+export type TelegramSetting = z.output<typeof telegramSchema>;
+
 export const SETTING_SCHEMAS = {
   timezone: timezoneSchema,
   sender_identity: senderIdentitySchema,
@@ -143,6 +159,7 @@ export const SETTING_SCHEMAS = {
   cv_markdown: cvMarkdownSchema,
   stage_criteria: stageCriteriaSchema,
   news_sources: newsSourcesSchema,
+  telegram: telegramSchema,
 } as const;
 
 export type SettingKey = keyof typeof SETTING_SCHEMAS;
@@ -162,10 +179,12 @@ export const SETTING_LABELS: Record<SettingKey, string> = {
   cv_markdown: "CV de référence",
   stage_criteria: "Critères du stage",
   news_sources: "Sources de veille",
+  telegram: "Telegram",
 };
 
-// Le fuseau est fixé (Europe/Paris) : affiché, pas modifiable.
-export const READONLY_SETTING_KEYS: readonly SettingKey[] = ["timezone"];
+// Le fuseau est fixé (Europe/Paris) : affiché, pas modifiable. La liaison Telegram passe par ses
+// propres actions (Connecter, Délier), jamais par l'enregistrement générique.
+export const READONLY_SETTING_KEYS: readonly SettingKey[] = ["timezone", "telegram"];
 
 export function isSettingKey(key: string): key is SettingKey {
   return Object.hasOwn(SETTING_SCHEMAS, key);
@@ -192,6 +211,7 @@ export const SETTING_DEFAULTS: SettingsValues = {
     "https://openai.com/news",
     "https://blog.google/technology/ai/",
   ],
+  telegram: { chat_id: null, link_code: null, bot_username: null, linked_at: null },
 };
 
 export type ValidationResult<T> = { ok: true; value: T } | { ok: false; error: string };
