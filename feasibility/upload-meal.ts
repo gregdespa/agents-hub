@@ -2,7 +2,7 @@
 // puis demander à la routine de la télécharger et de la décrire.
 // Usage : pnpm upload-meal <chemin/vers/photo.jpg> [--no-fire]
 import cloudinaryPkg from "cloudinary";
-import { fireRoutine } from "./routines.ts";
+import { fireRoutine } from "@hapaxio/shared/routines";
 
 const cloudinary = cloudinaryPkg.v2;
 const [file, flag] = process.argv.slice(2);
