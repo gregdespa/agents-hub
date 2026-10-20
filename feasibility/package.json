@@ -1,0 +1,18 @@
+{
+  "name": "hapaxio-feasibility",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "fire": "node --env-file=.env.local fire.ts",
+    "upload-meal": "node --env-file=.env.local upload-meal.ts",
+    "test": "node --test",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "cloudinary": "^2.5.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.2"
+  }
+}
