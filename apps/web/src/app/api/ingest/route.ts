@@ -38,6 +38,14 @@ const FORBIDDEN_BY_TABLE: Partial<Record<string, string[]>> = {
   social_posts: ["status", "published_url"],
   meals: ["user_correction", "photo_url", "photo_public_id", "eaten_at"],
 };
+// En mise à jour : on ne déplace pas un brouillon vers une autre ligne.
+const FORBIDDEN_ON_UPDATE: Partial<Record<string, string[]>> = {
+  approvals: ["kind", "ref_table", "ref_id"],
+};
+// Statut initial accepté à l'insertion (les prompts l'écrivent explicitement).
+const INITIAL_STATUS: Partial<Record<string, string>> = { approvals: "pending", social_posts: "draft" };
+// Un agent ne modifie que ce que Grégoire n'a pas encore validé.
+const EDITABLE_ONLY_WHEN: Partial<Record<string, string>> = { approvals: "pending", social_posts: "draft" };
 
 // Déduplication par la base (règle commune n°7) : un doublon d'URL est ignoré, pas une erreur.
 const DEDUP_ON_URL = new Set<string>(["news_items", "job_offers"]);
@@ -72,10 +80,16 @@ const Body = z.discriminatedUnion("op", [
 ]);
 
 
-function forbiddenColumn(table: string, rows: Record<string, unknown>[]): string | null {
-  const forbidden = [...ALWAYS_FORBIDDEN, ...(FORBIDDEN_BY_TABLE[table] ?? [])];
+function forbiddenColumn(table: string, op: "insert" | "update", rows: Record<string, unknown>[]): string | null {
+  const forbidden = [
+    ...ALWAYS_FORBIDDEN,
+    ...(FORBIDDEN_BY_TABLE[table] ?? []),
+    ...(op === "update" ? (FORBIDDEN_ON_UPDATE[table] ?? []) : []),
+  ];
   for (const row of rows) {
-    const hit = Object.keys(row).find((key) => forbidden.includes(key));
+    const hit = Object.keys(row).find(
+      (key) => forbidden.includes(key) && !(op === "insert" && key === "status" && row.status === INITIAL_STATUS[table]),
+    );
     if (hit) return hit;
   }
   return null;
@@ -111,7 +125,7 @@ export async function POST(request: NextRequest) {
   const body = parsed.data;
 
   if (body.op !== "select") {
-    const hit = forbiddenColumn(body.table, body.op === "insert" ? body.rows : [body.values]);
+    const hit = forbiddenColumn(body.table, body.op, body.op === "insert" ? body.rows : [body.values]);
     if (hit) {
       return NextResponse.json({ ok: false, error: `Colonne non modifiable par un agent : ${body.table}.${hit}` }, { status: 400 });
     }
@@ -141,22 +155,21 @@ export async function POST(request: NextRequest) {
   if (body.op === "insert") {
     const rows = body.rows.map((row) => ({ ...row, owner_id: ownerId }));
     const query = DEDUP_ON_URL.has(body.table)
-      ? db.from(body.table).upsert(rows, { onConflict: "url", ignoreDuplicates: true })
-      : db.from(body.table).insert(rows);
+      ? db.from(body.table).upsert(rows, { onConflict: "url", ignoreDuplicates: true, defaultToNull: false })
+      : db.from(body.table).insert(rows, { defaultToNull: false });
     const { data, error } = await query.select("*");
     if (error) return dbError(error);
     return NextResponse.json({ ok: true, table: body.table, op: "insert", rows: data ?? [], ignored: rows.length - (data?.length ?? 0) });
   }
 
-  const { data, error } = await db
-    .from(body.table)
-    .update(body.values)
-    .eq("id", body.id)
-    .eq("owner_id", ownerId)
-    .select("*");
+  let update = db.from(body.table).update(body.values).eq("id", body.id).eq("owner_id", ownerId);
+  const editableStatus = EDITABLE_ONLY_WHEN[body.table];
+  if (editableStatus) update = update.eq("status", editableStatus);
+  const { data, error } = await update.select("*");
   if (error) return dbError(error);
   if (!data || data.length === 0) {
-    return NextResponse.json({ ok: false, error: "Ligne introuvable" }, { status: 404 });
+    const hint = editableStatus ? ` (ou déjà traitée : seules les lignes « ${editableStatus} » sont modifiables)` : "";
+    return NextResponse.json({ ok: false, error: `Ligne introuvable${hint}` }, { status: 404 });
   }
   return NextResponse.json({ ok: true, table: body.table, op: "update", rows: data });
 }

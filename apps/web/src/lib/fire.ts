@@ -10,6 +10,8 @@ type Client = SupabaseClient<Database>;
 export const MAX_FIRES_PER_HOUR = 30;
 const RETRY_DELAYS_MIN = [5, 15, 60, 180];
 const MAX_ATTEMPTS = RETRY_DELAYS_MIN.length + 1;
+// La demande est réservée dès sa création : la route cron ne la renvoie pas pendant l'appel en cours.
+const CLAIM_MINUTES = 5;
 
 export type FireOutcome =
   | { status: "sent"; request: FireRequestRow }
@@ -56,7 +58,7 @@ export async function requestFire(supabase: Client, slug: string, text: string, 
 
   const { data: request, error } = await supabase
     .from("fire_requests")
-    .insert({ agent_slug: slug, text })
+    .insert({ agent_slug: slug, text, next_attempt_at: new Date(Date.now() + CLAIM_MINUTES * 60_000).toISOString() })
     .select("*")
     .single();
   if (error || !request) return { status: "refused", reason: error?.message ?? "Insertion impossible" };

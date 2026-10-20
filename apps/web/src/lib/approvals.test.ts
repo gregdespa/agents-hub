@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@hapaxio/shared/database";
 import { buildIcs, decideApproval, payloadsEqual, readCalendarBlock, refHref } from "./approvals";
 
-// Client Supabase simulé : tables en mémoire, filtres eq/in, select/insert/update, single/maybeSingle.
+// Client Supabase simulé : tables en mémoire, filtres eq/in/neq/ilike, select/insert/update, single/maybeSingle.
 type Row = Record<string, unknown>;
 type Tables = Record<string, Row[]>;
 
@@ -51,6 +51,18 @@ function fakeSupabase(tables: Tables, failOn: { table: string; op: "insert" | "u
       },
       in(col: string, values: unknown[]) {
         filters.push((r) => values.includes(r[col]));
+        return builder;
+      },
+      neq(col: string, value: unknown) {
+        filters.push((r) => r[col] !== value);
+        return builder;
+      },
+      ilike(col: string, pattern: string) {
+        const needle = pattern.replace(/^%|%$/g, "").toLowerCase();
+        filters.push((r) => String(r[col] ?? "").toLowerCase().includes(needle));
+        return builder;
+      },
+      limit() {
         return builder;
       },
       maybeSingle() {
@@ -131,6 +143,15 @@ describe("decideApproval", () => {
       due_at: IN_5_DAYS,
     });
     expect(tables.tasks[0]).not.toHaveProperty("owner_id");
+    expect(tables.tasks[0].notes).toContain("[lead:l1]");
+  });
+
+  it("relance déjà créée par l'agent leads : recalée à J+5, pas de doublon", async () => {
+    tables.tasks.push({ id: "t1", title: "Relancer La Péniche", status: "todo", notes: "[lead:l1]", due_at: null });
+    tables.approvals.push(approval({ ref_table: "leads", ref_id: "l1" }));
+    await decideApproval(fakeSupabase(tables), "a1", { decision: "approved", now: NOW });
+    expect(tables.tasks).toHaveLength(1);
+    expect(tables.tasks[0]).toMatchObject({ id: "t1", due_at: IN_5_DAYS });
   });
 
   it("ne change pas le statut d'un lead déjà plus avancé", async () => {
@@ -225,7 +246,7 @@ describe("decideApproval", () => {
       decision: "approved",
     });
     expect(res.ok).toBe(true);
-    if (res.ok) expect(res.warnings[0]).toMatch(/Tâche de relance non créée/);
+    if (res.ok) expect(res.warnings[0]).toMatch(/Tâche de relance non enregistrée/);
     expect(tables.approvals[0].status).toBe("approved");
   });
 

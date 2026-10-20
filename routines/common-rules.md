@@ -156,7 +156,8 @@ curl -sS -X POST "$HAPAXIO_URL/api/ingest" \
 
 - Insertion : `{"table": "…", "op": "insert", "rows": [{…}, …]}` (50 lignes au plus). La réponse renvoie les
   lignes créées avec leur `id`. Sur `news_items` et `job_offers`, une URL déjà connue est ignorée.
-- Mise à jour : `{"table": "…", "op": "update", "id": "<uuid>", "values": {…}}`.
+- Mise à jour : `{"table": "…", "op": "update", "id": "<uuid>", "values": {…}}`. Une approval ou un post
+  n'est modifiable que tant qu'il est `pending` / `draft` (déjà validé par Grégoire : 404).
 - Tables : agent_runs, briefings, tasks, approvals, notifications, leads, job_offers, social_posts,
   workouts, book_notes, news_items ; `meals` en mise à jour seulement. Pas de suppression.
 - Lecture : `{"table": "…", "op": "select", "filters": [{"column": "status", "op": "eq", "value": "pending"}],

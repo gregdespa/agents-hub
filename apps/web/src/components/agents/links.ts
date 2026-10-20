@@ -4,7 +4,7 @@ export type SafeLink = { href: string; external: boolean };
 export function safeLink(value: string | null | undefined): SafeLink | null {
   if (!value) return null;
   const link = value.trim();
-  if (link.startsWith("/") && !link.startsWith("//")) return { href: link, external: false };
+  if (link.startsWith("/") && !link.startsWith("//") && !link.startsWith("/\\")) return { href: link, external: false };
   try {
     const url = new URL(link);
     if (url.protocol === "https:" || url.protocol === "http:") return { href: url.toString(), external: true };

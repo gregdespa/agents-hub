@@ -149,7 +149,8 @@ curl -sS -X POST "$HAPAXIO_URL/api/ingest" \
 
 - Insertion : `{"table": "…", "op": "insert", "rows": [{…}, …]}` (50 lignes au plus). La réponse renvoie les
   lignes créées avec leur `id`. Sur `news_items` et `job_offers`, une URL déjà connue est ignorée.
-- Mise à jour : `{"table": "…", "op": "update", "id": "<uuid>", "values": {…}}`.
+- Mise à jour : `{"table": "…", "op": "update", "id": "<uuid>", "values": {…}}`. Une approval ou un post
+  n'est modifiable que tant qu'il est `pending` / `draft` (déjà validé par Grégoire : 404).
 - Tables : agent_runs, briefings, tasks, approvals, notifications, leads, job_offers, social_posts,
   workouts, book_notes, news_items ; `meals` en mise à jour seulement. Pas de suppression.
 - Lecture : `{"table": "…", "op": "select", "filters": [{"column": "status", "op": "eq", "value": "pending"}],
@@ -191,9 +192,12 @@ et fais le bilan (étape 2) seulement si la demande le réclame. Sans bloc (exé
 
 ### Étape 1 — Analyser chaque repas en attente
 
-1. Télécharge l'image : `curl -sS -f -o /tmp/meal-<id>.jpg "<photo_url>"`, puis ouvre le fichier pour le voir.
-   L'URL est signée : ne l'écris nulle part (ni journal, ni notification).
-2. Décris le repas en une phrase (aliments visibles, portion estimée, mode de cuisson).
+1. **Repas avec photo** : télécharge l'image : `curl -sS -f -o /tmp/meal-<id>.jpg "<photo_url>"`, puis ouvre
+   le fichier pour le voir. L'URL est signée : ne l'écris nulle part (ni journal, ni notification).
+   **Repas sans photo** (`photo_url` vide) : c'est une saisie de Grégoire ; `description` est son texte.
+   Estime à partir de ce texte, avec une `confidence` de 0,5 au plus, et **ne réécris pas `description`**
+   (omets la colonne dans l'update).
+2. Avec photo : décris le repas en une phrase (aliments visibles, portion estimée, mode de cuisson).
 3. Estime : `kcal_low` et `kcal_high` (fourchette réaliste, en général ±20 à 35 %), `kcal` = milieu de la
    fourchette, `protein_g`, `carbs_g`, `fat_g` (cohérents avec `kcal` : 4 kcal/g pour protéines et glucides,
    9 kcal/g pour les lipides), `confidence` entre 0 et 1 (0,8 et plus seulement si aliments et portions sont
@@ -213,11 +217,12 @@ where id = '…' and status = 'pending_analysis';
 
 7. Si `confidence < 0.6`, crée une notification `important` (une seule pour tous les repas concernés de
    l'exécution) : « Repas de 12:40 : précise la portion ou le plat », `link = '/health'`.
-8. **Échec de téléchargement** (domaine bloqué, URL expirée, image illisible) : laisse la ligne en
-   `pending_analysis`, n'invente aucune estimation, continue avec les autres repas, puis `status = 'error'` dans
-   le journal et une notification `important` (une seule par exécution) « Photo de repas illisible : ajoute une
-   description dans /health ». Sans `photo_url` mais avec une description de Grégoire (`user_correction`),
-   estime à partir du texte avec une confiance de 0,5 au plus.
+8. **Échec de téléchargement** (domaine bloqué, URL expirée, image illisible) : n'invente aucune estimation,
+   continue avec les autres repas, puis `status = 'error'` dans le journal et une notification `important`
+   (une seule par exécution) « Photo de repas illisible : ajoute une description dans /health ».
+   S'il existe déjà une ligne `agent_runs` nutrition en erreur pour ce même repas (son id figure dans le
+   `summary`), passe ce repas en `status = 'analyzed'` sans estimation (kcal null) pour qu'il ne soit plus
+   relancé ; mets l'id du repas dans le `summary` du journal.
 
 ### Étape 2 — Bilan de la semaine (dimanche 17:00)
 

@@ -4,6 +4,8 @@
 const ROUTINE_BETA = "experimental-cc-routine-2026-04-01";
 const ANTHROPIC_VERSION = "2023-06-01";
 const SLUG_RE = /^[a-z][a-z0-9_]*$/;
+// Au-delà, l'appel est abandonné et traité comme une erreur réseau (rejouable).
+const TIMEOUT_MS = 20_000;
 
 export type FireResult =
   | { ok: true; status: number; sessionUrl: string | null; raw: unknown }
@@ -52,6 +54,7 @@ export async function fireRoutine(
         "content-type": "application/json",
       },
       body: JSON.stringify({ text }),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch (err) {
     return { ok: false, status: 0, retryable: true, error: String(err) };

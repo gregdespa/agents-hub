@@ -17,6 +17,8 @@ const NUTRITION_STALE_MINUTES = 10;
 // Au-delà, une photo restée en attente n'est plus relancée automatiquement (évite une boucle sans fin
 // si l'image est illisible) : elle reste visible dans /health et l'agent nutrition l'a signalée.
 const NUTRITION_MAX_AGE_HOURS = 48;
+// Déclenchements nutrition au plus depuis le plus ancien repas en attente (envoi initial compris).
+const NUTRITION_MAX_RELAUNCHES = 3;
 const NUTRITION_TEXT =
   "Relance automatique : des photos de repas attendent une analyse depuis plus de 10 minutes. " +
   "Analyse les repas en statut pending_analysis.";
@@ -119,36 +121,35 @@ async function replayPending(supabase: Admin) {
 }
 
 // (b) Filet de sécurité nutrition.
-async function nutritionSafetyNet(supabase: Admin): Promise<{ staleMeals: number; outcome: FireOutcome["status"] | null }> {
+async function nutritionSafetyNet(supabase: Admin): Promise<{ stalePending: boolean; outcome: FireOutcome["status"] | null }> {
   const staleBefore = new Date(Date.now() - NUTRITION_STALE_MINUTES * 60_000).toISOString();
   const notOlderThan = new Date(Date.now() - NUTRITION_MAX_AGE_HOURS * 3600_000).toISOString();
 
-  const { count: stale, error } = await supabase
+  const { data: oldest, error } = await supabase
     .from("meals")
-    .select("id", { count: "exact", head: true })
+    .select("created_at")
     .eq("status", "pending_analysis")
     .lt("created_at", staleBefore)
-    .gte("created_at", notOlderThan);
+    .gte("created_at", notOlderThan)
+    .order("created_at", { ascending: true })
+    .limit(1)
+    .maybeSingle();
   if (error) throw new Error(`lecture meals : ${error.message}`);
-  if (!stale) return { staleMeals: 0, outcome: null };
+  if (!oldest) return { stalePending: false, outcome: null };
 
-  // Une demande récente ou une demande encore en file suffit : la routine lira tous les repas en attente.
-  const [{ count: recent }, { count: queued }] = await Promise.all([
-    supabase
-      .from("fire_requests")
-      .select("id", { count: "exact", head: true })
-      .eq("agent_slug", "nutrition")
-      .gte("created_at", staleBefore),
-    supabase
-      .from("fire_requests")
-      .select("id", { count: "exact", head: true })
-      .eq("agent_slug", "nutrition")
-      .eq("status", "pending"),
+  // Une demande en file suffit (la routine lit tous les repas en attente). Et pas plus de
+  // NUTRITION_MAX_RELAUNCHES déclenchements depuis ce repas : une photo illisible ne doit pas boucler.
+  const nutritionFires = () =>
+    supabase.from("fire_requests").select("id", { count: "exact", head: true }).eq("agent_slug", "nutrition");
+  const [{ count: queued }, { count: recent }, { count: sinceOldest }] = await Promise.all([
+    nutritionFires().eq("status", "pending"),
+    nutritionFires().gte("created_at", staleBefore),
+    nutritionFires().gte("created_at", oldest.created_at),
   ]);
-  if (recent || queued) return { staleMeals: stale, outcome: null };
+  if (queued || recent || (sinceOldest ?? 0) >= NUTRITION_MAX_RELAUNCHES) return { stalePending: true, outcome: null };
 
   const outcome = await requestFire(supabase, "nutrition", NUTRITION_TEXT);
-  return { staleMeals: stale, outcome: outcome.status };
+  return { stalePending: true, outcome: outcome.status };
 }
 
 // (c) Rétention des leads perdus (spec, Sécurité > Prospection).

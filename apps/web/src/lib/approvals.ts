@@ -146,15 +146,26 @@ async function leadContacted(supabase: Client, approval: ApprovalRow, leadId: st
     .eq("id", leadId);
   if (leadError) warnings.push(`Lead non mis à jour : ${leadError.message}`);
 
+  // L'agent leads crée déjà une tâche de relance marquée [lead:<id>] : on la recale à J+5 au lieu d'en créer une autre.
+  const tag = `[lead:${leadId}]`;
+  const { data: existing } = await supabase
+    .from("tasks")
+    .select("id")
+    .neq("status", "done")
+    .ilike("notes", `%${tag}%`)
+    .limit(1)
+    .maybeSingle();
   const subject = payloadText(approval.payload, "subject");
-  const { error: taskError } = await supabase.from("tasks").insert({
-    title: `Relancer ${lead.company}`,
-    notes: subject ? `Relance du mail « ${subject} ».` : `Relance après « ${approval.title} ».`,
-    due_at: followUp,
-    project: lead.project,
-    source: "inbox",
-  });
-  if (taskError) warnings.push(`Tâche de relance non créée : ${taskError.message}`);
+  const { error: taskError } = existing
+    ? await supabase.from("tasks").update({ due_at: followUp }).eq("id", existing.id)
+    : await supabase.from("tasks").insert({
+        title: `Relancer ${lead.company}`,
+        notes: `${subject ? `Relance du mail « ${subject} ».` : `Relance après « ${approval.title} ».`} ${tag}`,
+        due_at: followUp,
+        project: lead.project,
+        source: "inbox",
+      });
+  if (taskError) warnings.push(`Tâche de relance non enregistrée : ${taskError.message}`);
 
   return warnings;
 }
