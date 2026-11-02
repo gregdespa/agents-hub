@@ -12,7 +12,7 @@ règles de code : [docs/CONVENTIONS.md](docs/CONVENTIONS.md).
 ## Architecture
 
 - **Dashboard** (`apps/web`) : Next.js 16 (App Router), Tailwind, shadcn/ui, hébergé sur Vercel. Connexion par
-  lien magique Supabase, un seul compte. Mise à jour en direct par Supabase Realtime. PWA installable.
+  code PIN (vérifié et bloqué en base après trop d'erreurs), un seul compte. Mise à jour en direct par Supabase Realtime. PWA installable.
 - **Base** : Supabase (Postgres, Auth, Realtime). RLS sur chaque table : seul le compte propriétaire
   (`private.owner`) lit et écrit. Le navigateur n'utilise que la clé publique.
 - **Agents** : exécutés par le serveur avec l'API Claude (`apps/web/src/lib/agents`, SDK `@anthropic-ai/sdk`).
@@ -72,7 +72,6 @@ Dans `apps/web/.env.local` (valeurs affichées par `supabase status`) :
 | `NEXT_PUBLIC_SUPABASE_URL` | `http://127.0.0.1:54321` |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | clé « Publishable » (ou anon) |
 | `SUPABASE_SECRET_KEY` | clé « Secret » (ou service_role) |
-| `OWNER_EMAIL` | `owner@hapaxio.local` (le compte créé par le seed) |
 | `NEXT_PUBLIC_SITE_URL` | `http://localhost:3000` |
 | `CRON_SECRET` | n'importe quelle chaîne longue (`openssl rand -hex 32`) |
 | `ANTHROPIC_API_KEY` | ta clé API (sinon les déclenchements échouent proprement) |
@@ -83,8 +82,7 @@ Dans `apps/web/.env.local` (valeurs affichées par `supabase status`) :
 pnpm dev                       # http://localhost:3000
 ```
 
-Se connecter avec `owner@hapaxio.local`, puis ouvrir le lien magique reçu dans Mailpit
-(http://127.0.0.1:54324). Le seed remplit chaque page avec des données fictives (briefing du jour, validations
+Se connecter avec le code `0000` (posé par le seed sur le compte `owner@hapaxio.local`). Le seed remplit chaque page avec des données fictives (briefing du jour, validations
 de chaque type, leads, offres, repas, séances, poids sur 30 jours, un livre avec son quiz, veille).
 
 Tâche planifiée à la main : `curl -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/cron/tick`
@@ -104,11 +102,14 @@ supabase db push               # migrations uniquement : ne jamais pousser le se
 
 Puis, dans le tableau de bord Supabase :
 
-1. **Authentication > Sign In / Providers** : garder le fournisseur Email (lien magique) et **désactiver les
-   inscriptions** (« Allow new users to sign up »).
-2. **Authentication > Users > Add user > Create new user** : créer le compte propriétaire (adresse =
-   `OWNER_EMAIL`, confirmé automatiquement). Le premier compte devient propriétaire et reçoit les 8 agents et
-   les réglages par défaut. Le créer avant tout autre compte.
+1. **Authentication > Sign In / Providers** : **désactiver les inscriptions** (« Allow new users to sign up »).
+2. **Authentication > Users > Add user > Create new user** : créer le compte propriétaire (ton adresse,
+   confirmé automatiquement). Le premier compte devient propriétaire et reçoit les 8 agents et les réglages par
+   défaut. Le créer avant tout autre compte.
+   Puis, dans le SQL Editor, définir le code de connexion (stocké haché) :
+   `insert into private.app_config (key, value) values ('login_pin_hash', extensions.crypt('<code>', extensions.gen_salt('bf'))) on conflict (key) do update set value = excluded.value;`
+   La même requête change le code. 5 erreurs en 15 minutes ou 10 en 24 heures bloquent la connexion (alerte
+   poussée) ; pour débloquer : `delete from private.login_attempts;`
 3. **Authentication > URL Configuration** : Site URL = `https://<app>.vercel.app` ; Redirect URLs =
    `https://<app>.vercel.app/**`.
 4. **Project Settings > API Keys** : relever l'URL, la clé publishable et la clé secrète.
@@ -117,7 +118,7 @@ Puis, dans le tableau de bord Supabase :
 
 - Importer le dépôt, **Root Directory = `apps/web`** (framework Next.js, pnpm détecté).
 - Variables (Production) : toutes celles de `apps/web/.env.example` avec les valeurs de production :
-  Supabase, `OWNER_EMAIL`, `NEXT_PUBLIC_SITE_URL`, Cloudinary, `CRON_SECRET`, `ANTHROPIC_API_KEY`,
+  Supabase, `NEXT_PUBLIC_SITE_URL`, Cloudinary, `CRON_SECRET`, `ANTHROPIC_API_KEY`,
   `AGENT_DATABASE_URL`, et les `MCP_SERVERS_<SLUG>` voulus. Marquer les secrets *Sensitive*.
 - **Durée des fonctions** : `/api/run` déclare `maxDuration = 300` (5 minutes, possible sur le plan Hobby
   avec Fluid Compute, actif par défaut).

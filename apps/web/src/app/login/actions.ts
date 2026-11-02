@@ -1,27 +1,37 @@
 "use server";
 
+import { redirect } from "next/navigation";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
-export type LoginState = { sent: boolean; error?: string };
+export type LoginState = { error?: string };
 
-export async function sendMagicLink(_prev: LoginState, formData: FormData): Promise<LoginState> {
-  const email = String(formData.get("email") ?? "").trim().toLowerCase();
-  if (!email) return { sent: false, error: "Adresse e-mail requise." };
+const PIN_RE = /^\d{4,8}$/;
+const UNAVAILABLE = "Connexion impossible pour le moment.";
 
-  // Un seul compte autorisé. Même réponse dans tous les cas pour ne rien révéler.
-  const owner = process.env.OWNER_EMAIL?.trim().toLowerCase();
-  if (owner && email === owner) {
-    const supabase = await createClient();
-    const { error } = await supabase.auth.signInWithOtp({
-      email,
-      options: {
-        shouldCreateUser: false,
-        emailRedirectTo: `${process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"}/auth/callback`,
-      },
-    });
-    if (error && error.status !== 422) {
-      return { sent: false, error: "Envoi impossible pour le moment. Réessaie dans une minute." };
-    }
-  }
-  return { sent: true };
+// Connexion par code PIN. La base vérifie le code haché et bloque après trop d'erreurs (public.pin_login).
+// Code bon : la session du propriétaire s'ouvre sans e-mail, par un lien magique généré puis vérifié ici.
+// Clé secrète Supabase utilisée avant toute session : seulement pour ces appels.
+export async function loginWithPin(_prev: LoginState, formData: FormData): Promise<LoginState> {
+  const pin = String(formData.get("pin") ?? "").trim();
+  if (!PIN_RE.test(pin)) return { error: "Code incorrect." };
+
+  const admin = createAdminClient();
+  const { data: verdict, error } = await admin.rpc("pin_login", { p_pin: pin });
+  if (error) return { error: UNAVAILABLE };
+  if (verdict === "locked") return { error: "Trop d'essais : connexion bloquée pour un moment." };
+  if (verdict === "disabled") return { error: "Aucun code n'est défini." };
+  if (verdict !== "ok") return { error: "Code incorrect." };
+
+  const { data: email } = await admin.rpc("owner_email");
+  if (!email) return { error: UNAVAILABLE };
+  const { data: link, error: linkError } = await admin.auth.admin.generateLink({ type: "magiclink", email });
+  const tokenHash = link?.properties?.hashed_token;
+  if (linkError || !tokenHash) return { error: UNAVAILABLE };
+
+  const supabase = await createClient();
+  const { error: sessionError } = await supabase.auth.verifyOtp({ type: "magiclink", token_hash: tokenHash });
+  if (sessionError) return { error: UNAVAILABLE };
+
+  redirect("/today");
 }

@@ -319,6 +319,8 @@ export type Database = {
       push_configured: { Args: Record<PropertyKey, never>; Returns: boolean };
       configure_tick: { Args: { p_url: string; p_secret: string }; Returns: undefined };
       tick_configured: { Args: Record<PropertyKey, never>; Returns: boolean };
+      pin_login: { Args: { p_pin: string }; Returns: "ok" | "invalid" | "locked" | "disabled" };
+      owner_email: { Args: Record<PropertyKey, never>; Returns: string | null };
     };
     Enums: { [_ in never]: never };
     CompositeTypes: { [_ in never]: never };

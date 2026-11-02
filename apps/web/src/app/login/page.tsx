@@ -9,7 +9,7 @@ export default function LoginPage() {
       <div className="w-full max-w-sm space-y-6">
         <div className="space-y-1">
           <h1 className="text-2xl font-semibold tracking-tight">hapaxio</h1>
-          <p className="text-sm text-muted-foreground">Reçois un lien de connexion par e-mail.</p>
+          <p className="text-sm text-muted-foreground">Entre ton code pour ouvrir le dashboard.</p>
         </div>
         <LoginForm />
       </div>

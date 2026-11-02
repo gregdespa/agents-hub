@@ -106,6 +106,10 @@ insert into public.fire_requests (agent_slug, text, kind, scheduled_for, status,
 -- En production, le mot de passe est défini à la main (README, « Mise en production »).
 alter role hapaxio_agent with login password 'agent-local';
 
+-- Code de connexion local : 0000 (en production, défini à part et jamais dans le dépôt).
+insert into private.app_config (key, value) values ('login_pin_hash', extensions.crypt('0000', extensions.gen_salt('bf')))
+on conflict (key) do update set value = excluded.value;
+
 -- ---------------------------------------------------------------------------
 -- Leads, offres, posts (identifiants fixes pour lier les validations)
 -- ---------------------------------------------------------------------------
