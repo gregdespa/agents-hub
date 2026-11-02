@@ -15,8 +15,42 @@ import { TagInput } from "./tag-input";
 import { numberToInput, sameJson, toNumberOrNull, useSettingsSaver } from "./use-settings-saver";
 
 type Rules = SettingValue<"notification_rules">;
+type Budget = SettingValue<"llm_budget">;
 type Languages = SettingValue<"post_languages">;
 type Zones = SettingValue<"target_zones">;
+
+// ---------------------------------------------------------------------------
+
+export function BudgetForm({ value }: { value: Budget }) {
+  const initial = numberToInput(value.monthly_usd);
+  const [amount, setAmount] = useState(initial);
+  const { save, pending, error } = useSettingsSaver();
+
+  return (
+    <>
+      <Field
+        label="Budget mensuel (dollars)"
+        htmlFor="llm-budget"
+        hint="Estimation d'après les tarifs publics. Une fois atteint, plus aucun agent n'est lancé avant le 1er du mois suivant."
+      >
+        <Input
+          id="llm-budget"
+          inputMode="decimal"
+          value={amount}
+          onChange={(e) => setAmount(e.target.value)}
+          className="max-w-40"
+        />
+      </Field>
+      <SaveBar
+        dirty={amount !== initial}
+        pending={pending}
+        error={error}
+        onReset={() => setAmount(initial)}
+        onSave={() => save([{ key: "llm_budget", value: { monthly_usd: toNumberOrNull(amount) } }])}
+      />
+    </>
+  );
+}
 
 // ---------------------------------------------------------------------------
 

@@ -2,12 +2,11 @@
 
 | Réglage | Valeur |
 | --- | --- |
-| Nom de la routine | `nutrition` |
+| Agent | `nutrition` |
 | Déclencheurs | API (à chaque photo de repas, regroupées par minute ; relance automatique par `/api/cron/tick`) ; horaire `0 17 * * 0` (dimanche 17:00, bilan de la semaine), fuseau Europe/Paris |
-| Connecteurs | claude.ai : Supabase (projet hapaxio) uniquement. Ni Gmail, ni agenda, ni Composio, ni Telegram (le serveur renvoie le résultat des photos envoyées par Telegram) |
-| Réseau | Autoriser `res.cloudinary.com` (téléchargement des photos), sinon l'analyse est impossible |
-| Modèle conseillé | Sonnet (vision suffisante) |
-| Variables Vercel | `ROUTINE_URL_NUTRITION`, `ROUTINE_TOKEN_NUTRITION` |
+| Outils | `sql`, `fetch_file` (photos Cloudinary) |
+| Modèle | Haiku 5.5 par défaut, modifiable dans /agents. Conseil : Sonnet (vision suffisante) |
+| Connecteurs MCP | aucun |
 
 <!-- prompt -->
 ## Mission : nutrition
@@ -41,8 +40,8 @@ et fais le bilan (étape 2) seulement si la demande le réclame. Sans bloc (exé
 
 ### Étape 1 — Analyser chaque repas en attente
 
-1. **Repas avec photo** : télécharge l'image : `curl -sS -f -o /tmp/meal-<id>.jpg "<photo_url>"`, puis ouvre
-   le fichier pour le voir. L'URL est signée : ne l'écris nulle part (ni journal, ni notification).
+1. **Repas avec photo** : ouvre l'image avec l'outil `fetch_file` (URL = `photo_url`) pour la
+   voir. L'URL est signée : ne l'écris nulle part (ni journal, ni notification).
    **Repas sans photo** (`photo_url` vide) : c'est une saisie de Grégoire ; `description` est son texte.
    Estime à partir de ce texte, avec une `confidence` de 0,5 au plus, et **ne réécris pas `description`**
    (omets la colonne dans l'update).

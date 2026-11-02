@@ -1,15 +1,17 @@
 import type { AgentRow, AgentRunRow } from "@hapaxio/shared/database";
+import { formatUsd } from "@/lib/agents/pricing";
 import { formatDateTime, formatRelative } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { EnabledSwitch, RoutineRefField, RunNowButton } from "./agent-controls";
+import { EnabledSwitch, ModelSelect, RunNowButton } from "./agent-controls";
 import { RUN_STATUS_LABELS } from "./labels";
 
 export type AgentCardData = {
   agent: AgentRow;
   lastRun: Pick<AgentRunRow, "status" | "error" | "summary" | "started_at"> | null;
   configured: boolean;
+  monthCost: number;
   next: Date | null;
   invalidCrons: string[];
 };
@@ -24,7 +26,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 }
 
 export function AgentCard({ data, now }: { data: AgentCardData; now: Date }) {
-  const { agent, lastRun, configured, next, invalidCrons } = data;
+  const { agent, lastRun, configured, monthCost, next, invalidCrons } = data;
   return (
     <Card size="sm" className={cn(!agent.enabled && "opacity-80")}>
       <CardHeader>
@@ -33,7 +35,7 @@ export function AgentCard({ data, now }: { data: AgentCardData; now: Date }) {
           {!agent.enabled && <Badge variant="outline">Désactivé</Badge>}
           {!configured && (
             <Badge variant="outline" className="border-amber-500/40 text-amber-400">
-              Routine non configurée
+              Serveur non configuré
             </Badge>
           )}
         </CardTitle>
@@ -74,6 +76,7 @@ export function AgentCard({ data, now }: { data: AgentCardData; now: Date }) {
               <span className="text-muted-foreground">—</span>
             )}
           </Field>
+          <Field label="Coût ce mois">{formatUsd(monthCost)}</Field>
         </dl>
         {lastRun?.status === "error" && lastRun.error && (
           <p className="mt-3 line-clamp-3 rounded-md bg-destructive/10 p-2 text-xs text-destructive [overflow-wrap:anywhere]">
@@ -86,7 +89,7 @@ export function AgentCard({ data, now }: { data: AgentCardData; now: Date }) {
       </CardContent>
 
       <CardFooter className="flex-wrap gap-2">
-        <RoutineRefField key={agent.routine_ref ?? ""} id={agent.id} value={agent.routine_ref} />
+        <ModelSelect id={agent.id} name={agent.name} value={agent.model} />
         <RunNowButton slug={agent.slug} name={agent.name} disabled={!agent.enabled} />
       </CardFooter>
     </Card>

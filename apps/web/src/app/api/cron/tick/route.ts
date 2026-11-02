@@ -1,16 +1,27 @@
 import { NextResponse, type NextRequest } from "next/server";
 import type { FireRequestRow } from "@hapaxio/shared/database";
 import { TIMEZONE } from "@hapaxio/shared/constants";
-import { MAX_FIRES_PER_HOUR, requestFire, sendFireRequest, type FireOutcome } from "@/lib/fire";
+import { dueSlots } from "@/lib/agents/schedule";
+import {
+  MAX_FIRES_PER_HOUR,
+  STALE_RUN_MINUTES,
+  requestFire,
+  sendFireRequest,
+  sentLastHour,
+  type FireOutcome,
+} from "@/lib/fire";
 import { bearerMatches } from "@/lib/secrets";
 import { createAdminClient } from "@/lib/supabase/admin";
 
-// Tâche planifiée (Vercel Cron, toutes les 10 minutes ; voir vercel.json et README) :
-//  (a) rejoue les déclenchements en attente dont l'heure de réessai est passée ;
+// Tâche planifiée, toutes les 5 minutes par pg_cron dans Supabase (migration 20261102000005, activée depuis
+// /agents) ; Vercel Cron l'appelle aussi une fois par jour en secours (vercel.json) :
+//  (0) lance les agents dont un horaire (agents.schedule_cron) vient de passer ;
+//  (a) rejoue les déclenchements en attente dont l'heure de réessai est passée, et clôt les exécutions
+//      interrompues (fonction arrêtée avant la fin) ;
 //  (b) filet de sécurité nutrition : relance l'analyse si des photos attendent depuis plus de 10 minutes ;
 //  (c) publication LinkedIn opt-in : déclenche l'agent social si un post approuvé avec auto_publish est dû ;
 //  (d) une fois par jour (créneau 03:00-03:09 heure de Paris, ou ?daily=1), purge les leads perdus depuis 12 mois.
-// Vercel envoie `Authorization: Bearer <CRON_SECRET>` quand la variable CRON_SECRET est définie.
+// Les deux envoient `Authorization: Bearer <CRON_SECRET>`.
 
 const REPLAY_BATCH = 20;
 const CLAIM_MINUTES = 5;
@@ -46,14 +57,48 @@ function parisClock(now = new Date()) {
   return { hour: get("hour"), minute: get("minute") };
 }
 
-async function sentLastHour(supabase: Admin, slug: string) {
-  const { count } = await supabase
+// (0) Horaires des agents : une demande « scheduled » par créneau, dédoublonnée par la base.
+async function runSchedules(supabase: Admin, now = new Date()) {
+  const summary = { due: 0, sent: 0, skipped: 0, failed: 0 };
+  const { data: agents, error } = await supabase.from("agents").select("slug, enabled, schedule_cron");
+  if (error) throw new Error(`lecture agents : ${error.message}`);
+
+  for (const { slug, slot } of dueSlots(agents, now)) {
+    summary.due++;
+    const { data: request, error: insertError } = await supabase
+      .from("fire_requests")
+      .insert({
+        agent_slug: slug,
+        kind: "scheduled",
+        scheduled_for: slot.toISOString(),
+        text: "Exécution planifiée",
+        next_attempt_at: minutesFromNow(CLAIM_MINUTES),
+      })
+      .select("*")
+      .single();
+    // 23505 : ce créneau est déjà parti lors d'un passage précédent.
+    if (insertError?.code === "23505") {
+      summary.skipped++;
+      continue;
+    }
+    if (insertError || !request) throw new Error(`fire_requests : ${insertError?.message ?? "insertion impossible"}`);
+    const outcome = await sendFireRequest(supabase, request);
+    if (outcome.status === "sent") summary.sent++;
+    else if (outcome.status === "failed") summary.failed++;
+  }
+  return summary;
+}
+
+// Exécutions restées « sent » trop longtemps : la fonction a été arrêtée avant d'enregistrer le résultat.
+async function reapStaleRuns(supabase: Admin) {
+  const { data, error } = await supabase
     .from("fire_requests")
-    .select("id", { count: "exact", head: true })
-    .eq("agent_slug", slug)
+    .update({ status: "failed", last_error: "Exécution interrompue (délai dépassé)", finished_at: new Date().toISOString() })
     .eq("status", "sent")
-    .gte("sent_at", new Date(Date.now() - 3600_000).toISOString());
-  return count ?? 0;
+    .lt("sent_at", new Date(Date.now() - STALE_RUN_MINUTES * 60_000).toISOString())
+    .select("id");
+  if (error) throw new Error(`fire_requests : ${error.message}`);
+  return data.length;
 }
 
 // (a) Rejeu des demandes en attente.
@@ -142,7 +187,7 @@ async function nutritionSafetyNet(supabase: Admin): Promise<{ stalePending: bool
   if (error) throw new Error(`lecture meals : ${error.message}`);
   if (!oldest) return { stalePending: false, outcome: null };
 
-  // Une demande en file suffit (la routine lit tous les repas en attente). Et pas plus de
+  // Une demande en file suffit (l'agent lit tous les repas en attente). Et pas plus de
   // NUTRITION_MAX_RELAUNCHES déclenchements depuis ce repas : une photo illisible ne doit pas boucler.
   const nutritionFires = () =>
     supabase.from("fire_requests").select("id", { count: "exact", head: true }).eq("agent_slug", "nutrition");
@@ -169,7 +214,7 @@ async function socialAutoPublish(supabase: Admin): Promise<{ due: number; outcom
   if (error) throw new Error(`lecture social_posts : ${error.message}`);
   if (!due) return { due: 0, outcome: null };
 
-  // Une demande en file ou récente suffit : la routine publie tous les posts dus.
+  // Une demande en file ou récente suffit : l'agent publie tous les posts dus.
   const recentSince = new Date(Date.now() - SOCIAL_RECENT_MINUTES * 60_000).toISOString();
   const { count: inFlight, error: fireError } = await supabase
     .from("fire_requests")
@@ -210,7 +255,9 @@ export async function GET(request: NextRequest) {
     }
   };
 
+  const schedules = await step("horaires", () => runSchedules(supabase));
   const replay = await step("rejeu", () => replayPending(supabase));
+  const staleRuns = await step("interrompues", () => reapStaleRuns(supabase));
   const nutrition = await step("nutrition", () => nutritionSafetyNet(supabase));
   const socialPublish = await step("social", () => socialAutoPublish(supabase));
 
@@ -222,7 +269,9 @@ export async function GET(request: NextRequest) {
     {
       ok: errors.length === 0,
       at: new Date().toISOString(),
+      schedules,
       replay,
+      staleRuns,
       nutrition,
       socialPublish,
       daily: dailySlot ? { purgedLeads } : null,

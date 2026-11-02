@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { TIMEZONE } from "@hapaxio/shared/constants";
+import { DEFAULT_MONTHLY_BUDGET_USD, TIMEZONE } from "@hapaxio/shared/constants";
 import type { GoalDomain, GoalRow, Json, SettingRow } from "@hapaxio/shared/database";
 
 // Réglages lus par les agents (table settings, une ligne par clé) et objectifs (table goals).
@@ -148,6 +148,14 @@ export const telegramSchema = z.object({
 });
 export type TelegramSetting = z.output<typeof telegramSchema>;
 
+// Budget mensuel de l'API Claude (dollars) : au-delà, les agents ne sont plus lancés (lib/fire.ts).
+export const llmBudgetSchema = z.object({
+  monthly_usd: z
+    .number({ error: "Montant invalide" })
+    .min(0, { error: "Montant positif attendu" })
+    .max(1000, { error: "1000 $ au plus" }),
+});
+
 export const SETTING_SCHEMAS = {
   timezone: timezoneSchema,
   sender_identity: senderIdentitySchema,
@@ -160,6 +168,7 @@ export const SETTING_SCHEMAS = {
   stage_criteria: stageCriteriaSchema,
   news_sources: newsSourcesSchema,
   telegram: telegramSchema,
+  llm_budget: llmBudgetSchema,
 } as const;
 
 export type SettingKey = keyof typeof SETTING_SCHEMAS;
@@ -180,6 +189,7 @@ export const SETTING_LABELS: Record<SettingKey, string> = {
   stage_criteria: "Critères du stage",
   news_sources: "Sources de veille",
   telegram: "Telegram",
+  llm_budget: "Budget de l'API",
 };
 
 // Le fuseau est fixé (Europe/Paris) : affiché, pas modifiable. La liaison Telegram passe par ses
@@ -212,6 +222,7 @@ export const SETTING_DEFAULTS: SettingsValues = {
     "https://blog.google/technology/ai/",
   ],
   telegram: { chat_id: null, link_code: null, bot_username: null, linked_at: null },
+  llm_budget: { monthly_usd: DEFAULT_MONTHLY_BUDGET_USD },
 };
 
 export type ValidationResult<T> = { ok: true; value: T } | { ok: false; error: string };

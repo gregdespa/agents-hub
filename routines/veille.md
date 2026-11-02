@@ -2,12 +2,11 @@
 
 | Réglage | Valeur |
 | --- | --- |
-| Nom de la routine | `veille` |
+| Agent | `veille` |
 | Déclencheurs | Horaire `0 7 * * *` (07:00, avant Jarvis ; digest de la semaine le dimanche dans la même exécution), fuseau Europe/Paris ; API (bouton « Lancer maintenant ») |
-| Connecteurs | claude.ai : Supabase (projet hapaxio) uniquement ; outils web intégrés (recherche et lecture de pages). Ni Composio, ni Gmail |
-| Réseau | Accès par défaut. Si la lecture de pages échoue, autoriser les domaines de `settings.news_sources` (news.ycombinator.com, arxiv.org, anthropic.com, openai.com, blog.google…) |
-| Modèle conseillé | Sonnet |
-| Variables Vercel | `ROUTINE_URL_VEILLE`, `ROUTINE_TOKEN_VEILLE` |
+| Outils | `sql`, `web_search`, `web_fetch` |
+| Modèle | Haiku 5.5 par défaut, modifiable dans /agents. Conseil : Sonnet |
+| Connecteurs MCP | aucun |
 
 <!-- prompt -->
 ## Mission : veille tech et IA

@@ -3,7 +3,6 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./routines": "./src/routines.ts",
     "./database": "./src/database.types.ts",
     "./constants": "./src/constants.ts"
   },

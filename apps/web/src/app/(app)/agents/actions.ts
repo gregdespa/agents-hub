@@ -2,9 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { isAgentSlug } from "@hapaxio/shared/constants";
+import { AGENT_MODELS, isAgentSlug } from "@hapaxio/shared/constants";
 import { getSessionOrThrow } from "@/lib/auth";
 import { requestFire } from "@/lib/fire";
+import { publicUrlProblem, siteUrl } from "@/lib/telegram";
 import { summarizeFire, type FireActionResult } from "@/components/agents/fire-result";
 
 type ActionResult = { ok: true } | { ok: false; error: string };
@@ -21,19 +22,41 @@ export async function setAgentEnabled(input: z.input<typeof enabledInput>): Prom
   return { ok: true };
 }
 
-const routineRefInput = z.object({
+const modelInput = z.object({
   id: z.uuid(),
-  routineRef: z.string().trim().max(200, "200 caractères au maximum"),
+  model: z.enum(AGENT_MODELS.map((m) => m.id) as [string, ...string[]], "Modèle inconnu"),
 });
 
-export async function updateRoutineRef(input: z.input<typeof routineRefInput>): Promise<ActionResult> {
-  const parsed = routineRefInput.safeParse(input);
+export async function setAgentModel(input: z.input<typeof modelInput>): Promise<ActionResult> {
+  const parsed = modelInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Entrée invalide" };
   const { supabase } = await getSessionOrThrow();
-  const { error } = await supabase
-    .from("agents")
-    .update({ routine_ref: parsed.data.routineRef || null })
-    .eq("id", parsed.data.id);
+  const { error } = await supabase.from("agents").update({ model: parsed.data.model }).eq("id", parsed.data.id);
+  if (error) return { ok: false, error: error.message };
+  revalidatePath("/agents");
+  return { ok: true };
+}
+
+// Même modèle pour tous les agents.
+export async function setAllAgentsModel(model: string): Promise<ActionResult> {
+  const parsed = modelInput.shape.model.safeParse(model);
+  if (!parsed.success) return { ok: false, error: "Modèle inconnu" };
+  const { supabase } = await getSessionOrThrow();
+  const { error } = await supabase.from("agents").update({ model: parsed.data }).neq("model", parsed.data);
+  if (error) return { ok: false, error: error.message };
+  revalidatePath("/agents");
+  return { ok: true };
+}
+
+// Planification : pg_cron (Supabase) appellera /api/cron/tick toutes les 5 minutes avec CRON_SECRET.
+export async function enableScheduling(): Promise<ActionResult> {
+  const { supabase } = await getSessionOrThrow();
+  const secret = process.env.CRON_SECRET;
+  if (!secret) return { ok: false, error: "CRON_SECRET manquant sur le serveur" };
+  const site = siteUrl();
+  const problem = publicUrlProblem(site);
+  if (problem || !site) return { ok: false, error: problem ?? "NEXT_PUBLIC_SITE_URL manquant" };
+  const { error } = await supabase.rpc("configure_tick", { p_url: `${site}/api/cron/tick`, p_secret: secret });
   if (error) return { ok: false, error: error.message };
   revalidatePath("/agents");
   return { ok: true };

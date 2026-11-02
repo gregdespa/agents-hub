@@ -2,12 +2,11 @@
 
 | Réglage | Valeur |
 | --- | --- |
-| Nom de la routine | `leads` |
+| Agent | `leads` |
 | Déclencheurs | Horaire `0 8 * * 1` (lundi 08:00), fuseau Europe/Paris ; API (demande libre depuis le dashboard, bouton « Lancer maintenant ») |
-| Connecteurs | claude.ai : Supabase (projet hapaxio) ; Lusha (solde de crédits, recherche de contacts professionnels) ; Legal Data Hunter (vérification d'entreprises françaises, si le connecteur expose ces données) ; Gmail (rechercher, lire, créer des brouillons ; jamais d'envoi ni de suppression). Outils web intégrés. Aucun serveur Composio (pas de LinkedIn, pas de Firebase) |
-| Réseau | Accès par défaut ; ajouter des domaines seulement si la lecture des sites d'entreprises échoue |
-| Modèle conseillé | Sonnet |
-| Variables Vercel | `ROUTINE_URL_LEADS`, `ROUTINE_TOKEN_LEADS` |
+| Outils | `sql`, `web_search`, `web_fetch` |
+| Modèle | Haiku 5.5 par défaut, modifiable dans /agents. Conseil : Sonnet |
+| Connecteurs MCP | facultatifs, dans `MCP_SERVERS_LEADS` : Lusha (solde, recherche de contacts), Legal Data Hunter si disponible, Gmail (rechercher, lire, brouillons) |
 
 <!-- prompt -->
 ## Mission : prospection

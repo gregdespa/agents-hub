@@ -7,7 +7,7 @@ import { showFireToast } from "@/components/agents/fire-toast";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 
-// Barre « Demande à Jarvis » : texte libre envoyé à la routine Jarvis.
+// Barre « Demande à Jarvis » : texte libre envoyé à l'agent Jarvis.
 export function AskJarvis() {
   const [text, setText] = useState("");
   const [pending, startTransition] = useTransition();

@@ -2,11 +2,11 @@ import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, FireRequestRow } from "@hapaxio/shared/database";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MAX_FIRES_PER_HOUR, requestFire, sendFireRequest } from "./fire";
+import { MAX_FIRES_PER_HOUR, monthStartParis, requestFire, sendFireRequest } from "./fire";
 
 // ---------------------------------------------------------------------------
 // Client Supabase simulé : une base en mémoire qui comprend le sous-ensemble du
-// query builder utilisé par lib/fire (select/insert/update, eq/in/gte, order, limit,
+// query builder utilisé par lib/fire (select/insert/update, eq/in/gte/not, order, limit,
 // single/maybeSingle, comptage en mode head).
 // ---------------------------------------------------------------------------
 
@@ -51,6 +51,10 @@ class FakeQuery implements PromiseLike<Result> {
   gte(column: string, value: string) {
     // Horodatages ISO (toISOString) : l'ordre lexicographique est l'ordre chronologique.
     this.filters.push((row) => typeof row[column] === "string" && (row[column] as string) >= value);
+    return this;
+  }
+  not(column: string) {
+    this.filters.push((row) => row[column] !== null && row[column] !== undefined);
     return this;
   }
   order(column: string, opts: { ascending?: boolean } = {}) {
@@ -101,6 +105,21 @@ class FakeQuery implements PromiseLike<Result> {
   }
 }
 
+const RUN_DEFAULTS = {
+  kind: "manual",
+  scheduled_for: null,
+  model: null,
+  finished_at: null,
+  turns: null,
+  input_tokens: null,
+  output_tokens: null,
+  cache_read_tokens: null,
+  cache_write_tokens: null,
+  web_searches: null,
+  cost_usd: null,
+  result_text: null,
+} as const;
+
 class FakeDb {
   tables: Record<string, Row[]> = {};
 
@@ -118,8 +137,8 @@ class FakeDb {
       attempts: 0,
       next_attempt_at: now,
       sent_at: null,
-      session_url: null,
       last_error: null,
+      ...RUN_DEFAULTS,
     };
   }
 
@@ -144,8 +163,8 @@ function fireRequest(overrides: Partial<FireRequestRow>): FireRequestRow {
     attempts: 0,
     next_attempt_at: now,
     sent_at: null,
-    session_url: null,
     last_error: null,
+    ...RUN_DEFAULTS,
     ...overrides,
   };
 }
@@ -164,14 +183,15 @@ function respondWith(status: number, body: unknown) {
 beforeEach(() => {
   db = new FakeDb();
   db.tables.agents = [
-    { slug: "jarvis", enabled: true },
-    { slug: "nutrition", enabled: true },
-    { slug: "sport", enabled: false },
+    { slug: "jarvis", enabled: true, model: "claude-sonnet-5-5" },
+    { slug: "nutrition", enabled: true, model: "claude-haiku-5-5" },
+    { slug: "sport", enabled: false, model: "claude-haiku-5-5" },
   ];
-  for (const slug of ["JARVIS", "NUTRITION", "SPORT"]) {
-    vi.stubEnv(`ROUTINE_URL_${slug}`, `https://routines.test/${slug.toLowerCase()}/fire`);
-    vi.stubEnv(`ROUTINE_TOKEN_${slug}`, `tok_${slug.toLowerCase()}`);
-  }
+  db.tables.settings = [{ key: "llm_budget", value: { monthly_usd: 5 } }];
+  vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-test");
+  vi.stubEnv("AGENT_DATABASE_URL", "postgresql://hapaxio_agent:x@db.test:6543/postgres");
+  vi.stubEnv("CRON_SECRET", "cron-secret");
+  vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://hapaxio.test/");
   fetchMock = vi.fn();
   vi.stubGlobal("fetch", fetchMock);
 });
@@ -189,7 +209,7 @@ describe("requestFire", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("refuse un agent désactivé sans rien écrire ni appeler la routine", async () => {
+  it("refuse un agent désactivé sans rien écrire ni lancer l'agent", async () => {
     const outcome = await requestFire(db.asClient(), "sport", "Séance enregistrée");
     expect(outcome).toEqual({ status: "refused", reason: "Agent désactivé" });
     expect(db.fireRequests).toHaveLength(0);
@@ -216,7 +236,7 @@ describe("requestFire", () => {
     db.tables.fire_requests = [
       fireRequest({ agent_slug: "nutrition", status: "sent", created_at: new Date(Date.now() - 120_000).toISOString() }),
     ] as unknown as Row[];
-    respondWith(200, { session_url: "https://claude.ai/code/session_1" });
+    respondWith(202, { ok: true });
 
     const outcome = await requestFire(db.asClient(), "nutrition", "Nouvelle photo", { coalesceSeconds: 60 });
 
@@ -241,8 +261,8 @@ describe("requestFire", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("envoie la demande et enregistre la session en cas de succès", async () => {
-    respondWith(200, { session_url: "https://claude.ai/code/session_abc" });
+  it("lance l'exécution par /api/run et note le modèle de l'agent", async () => {
+    respondWith(202, { ok: true });
 
     const outcome = await requestFire(db.asClient(), "jarvis", "Bloque 2 h demain matin");
 
@@ -251,7 +271,7 @@ describe("requestFire", () => {
     expect(outcome.request).toMatchObject({
       status: "sent",
       attempts: 1,
-      session_url: "https://claude.ai/code/session_abc",
+      model: "claude-sonnet-5-5",
       last_error: null,
       text: "Bloque 2 h demain matin",
     });
@@ -259,13 +279,19 @@ describe("requestFire", () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe("https://routines.test/jarvis/fire");
-    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer tok_jarvis");
-    expect(JSON.parse(init.body as string)).toEqual({ text: "Bloque 2 h demain matin" });
+    expect(url).toBe("https://hapaxio.test/api/run");
+    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer cron-secret");
+    expect(JSON.parse(init.body as string)).toEqual({ id: outcome.request.id });
   });
 
-  it("garde la demande en attente avec réessai dans 5 min sur un 429", async () => {
-    respondWith(429, { error: "rate_limited" });
+  it("considère un 409 comme lancé (exécution déjà en cours)", async () => {
+    respondWith(409, { error: "déjà en cours" });
+    const outcome = await requestFire(db.asClient(), "jarvis", "Demande");
+    expect(outcome.status).toBe("sent");
+  });
+
+  it("garde la demande en attente avec réessai dans 5 min si le lancement échoue", async () => {
+    respondWith(503, { error: "unavailable" });
 
     const outcome = await requestFire(db.asClient(), "jarvis", "Demande");
 
@@ -274,33 +300,34 @@ describe("requestFire", () => {
     expect(outcome.reason).toBe("Réessai dans 5 min");
     expect(outcome.request.status).toBe("pending");
     expect(outcome.request.attempts).toBe(1);
-    expect(outcome.request.last_error).toMatch(/^HTTP 429/);
+    expect(outcome.request.last_error).toMatch(/HTTP 503/);
     const delay = minutesFromNow(outcome.request.next_attempt_at);
     expect(delay).toBeGreaterThan(4.9);
     expect(delay).toBeLessThan(5.1);
   });
 
-  it("échoue définitivement sur un 401 (jeton refusé), sans réessai", async () => {
-    respondWith(401, { error: "unauthorized" });
+  it("refuse de lancer quand le budget du mois est atteint, sans appel réseau", async () => {
+    db.tables.fire_requests = [
+      fireRequest({ status: "done", cost_usd: 3.2 }),
+      fireRequest({ status: "done", cost_usd: 1.9 }),
+    ] as unknown as Row[];
 
     const outcome = await requestFire(db.asClient(), "jarvis", "Demande");
 
     expect(outcome.status).toBe("failed");
     if (outcome.status !== "failed") throw new Error("attendu : failed");
-    expect(outcome.reason).toContain("401");
-    expect(outcome.request.status).toBe("failed");
-    expect(outcome.request.attempts).toBe(1);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(outcome.reason).toMatch(/^Budget mensuel atteint \(5,10 \$ sur 5,00 \$\)/);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("échoue sans appel réseau quand l'URL ou le jeton de la routine manquent", async () => {
-    vi.stubEnv("ROUTINE_TOKEN_JARVIS", "");
+  it("échoue sans appel réseau quand la clé API manque", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "");
 
     const outcome = await requestFire(db.asClient(), "jarvis", "Demande");
 
     expect(outcome.status).toBe("failed");
     if (outcome.status !== "failed") throw new Error("attendu : failed");
-    expect(outcome.reason).toContain("ROUTINE_TOKEN_JARVIS");
+    expect(outcome.reason).toContain("ANTHROPIC_API_KEY");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
@@ -327,5 +354,14 @@ describe("sendFireRequest (rejeu par le cron)", () => {
     expect(outcome.status).toBe("pending");
     expect(db.fireRequests[0].attempts).toBe(2);
     expect(minutesFromNow(db.fireRequests[0].next_attempt_at)).toBeGreaterThan(14.9);
+  });
+});
+
+describe("monthStartParis", () => {
+  it("minuit le 1er du mois à Paris, en heure d'hiver et d'été", () => {
+    expect(monthStartParis(new Date("2026-11-02T10:00:00Z"))).toBe("2026-10-31T23:00:00.000Z");
+    expect(monthStartParis(new Date("2026-07-15T10:00:00Z"))).toBe("2026-06-30T22:00:00.000Z");
+    // 31 octobre 23:30 UTC = 1er novembre 00:30 à Paris.
+    expect(monthStartParis(new Date("2026-10-31T23:30:00Z"))).toBe("2026-10-31T23:00:00.000Z");
   });
 });

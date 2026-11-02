@@ -1,12 +1,19 @@
 "use client";
 
-import { useOptimistic, useState, useTransition, type FormEvent } from "react";
+import { useOptimistic, useTransition } from "react";
 import { toast } from "sonner";
-import { Loader2Icon, PlayIcon } from "lucide-react";
-import { runAgentNow, setAgentEnabled, updateRoutineRef } from "@/app/(app)/agents/actions";
+import { CalendarClockIcon, Loader2Icon, PlayIcon } from "lucide-react";
+import { AGENT_MODELS, agentModelLabel } from "@hapaxio/shared/constants";
+import {
+  enableScheduling,
+  runAgentNow,
+  setAgentEnabled,
+  setAgentModel,
+  setAllAgentsModel,
+} from "@/app/(app)/agents/actions";
 import { showFireToast } from "./fire-toast";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 
 export function EnabledSwitch({ id, name, enabled }: { id: string; name: string; enabled: boolean }) {
@@ -45,43 +52,81 @@ export function RunNowButton({ slug, name, disabled }: { slug: string; name: str
   );
 }
 
-// Identifiant de la routine sur claude.ai, pour mémoire.
-export function RoutineRefField({ id, value }: { id: string; value: string | null }) {
-  const initial = value ?? "";
-  const [draft, setDraft] = useState(initial);
-  const [pending, startTransition] = useTransition();
-  const dirty = draft.trim() !== initial;
+function ModelOptions() {
+  return AGENT_MODELS.map((m) => (
+    <SelectItem key={m.id} value={m.id}>
+      {m.label}
+      <span className="text-xs text-muted-foreground">
+        {m.input.toLocaleString("fr-FR")} $ / {m.output.toLocaleString("fr-FR")} $
+      </span>
+    </SelectItem>
+  ));
+}
 
-  function save(e: FormEvent) {
-    e.preventDefault();
-    if (!dirty || pending) return;
+// Modèle Claude de l'agent (Haiku par défaut). Prix affichés : entrée / sortie, en dollars par million de jetons.
+export function ModelSelect({ id, name, value }: { id: string; name: string; value: string }) {
+  const [, startTransition] = useTransition();
+  const [model, setOptimistic] = useOptimistic(value);
+
+  function change(next: string) {
     startTransition(async () => {
-      const res = await updateRoutineRef({ id, routineRef: draft });
+      setOptimistic(next);
+      const res = await setAgentModel({ id, model: next });
       if (!res.ok) toast.error(res.error);
-      else toast.success("Routine enregistrée");
+      else toast.success(`${name} : ${agentModelLabel(next)}`);
     });
   }
 
-  const inputId = `routine-ref-${id}`;
   return (
-    <form onSubmit={save} className="flex min-w-48 flex-1 items-center gap-2">
-      <label htmlFor={inputId} className="sr-only">
-        Identifiant de la routine
-      </label>
-      <Input
-        id={inputId}
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        placeholder="Routine (ex. trig_…)"
-        maxLength={200}
-        className="h-7 min-w-0 flex-1 font-mono text-xs md:text-xs"
-      />
-      {dirty && (
-        <Button type="submit" size="sm" variant="secondary" disabled={pending}>
-          {pending && <Loader2Icon className="animate-spin" />}
-          Enregistrer
-        </Button>
-      )}
-    </form>
+    <Select value={model} onValueChange={change}>
+      <SelectTrigger size="sm" aria-label={`Modèle de ${name}`} className="min-w-36">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <ModelOptions />
+      </SelectContent>
+    </Select>
+  );
+}
+
+export function AllModelsSelect() {
+  const [pending, startTransition] = useTransition();
+
+  function change(next: string) {
+    startTransition(async () => {
+      const res = await setAllAgentsModel(next);
+      if (!res.ok) toast.error(res.error);
+      else toast.success(`Tous les agents : ${agentModelLabel(next)}`);
+    });
+  }
+
+  return (
+    <Select value="" onValueChange={change} disabled={pending}>
+      <SelectTrigger size="sm" aria-label="Appliquer un modèle à tous les agents" className="min-w-44">
+        <SelectValue placeholder="Modèle pour tous…" />
+      </SelectTrigger>
+      <SelectContent>
+        <ModelOptions />
+      </SelectContent>
+    </Select>
+  );
+}
+
+export function EnableSchedulingButton({ label }: { label: string }) {
+  const [pending, startTransition] = useTransition();
+
+  function enable() {
+    startTransition(async () => {
+      const res = await enableScheduling();
+      if (!res.ok) toast.error(res.error, { duration: 10_000 });
+      else toast.success("Planification active : les horaires des agents seront suivis.");
+    });
+  }
+
+  return (
+    <Button size="sm" variant="outline" onClick={enable} disabled={pending}>
+      {pending ? <Loader2Icon className="animate-spin" /> : <CalendarClockIcon />}
+      {label}
+    </Button>
   );
 }

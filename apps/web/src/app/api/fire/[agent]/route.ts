@@ -4,22 +4,22 @@ import { isAgentSlug } from "@hapaxio/shared/constants";
 import { requestFire, type FireOutcome } from "@/lib/fire";
 import { createClient } from "@/lib/supabase/server";
 
-// Déclenche la routine d'un agent depuis le dashboard (« Demande à Jarvis », « Lancer maintenant »…).
-// Le jeton de la routine reste côté serveur (lib/fire -> @hapaxio/shared/routines).
+// Déclenche un agent depuis le dashboard (« Demande à Jarvis », « Lancer maintenant »…).
+// La clé API Claude reste côté serveur (lib/fire -> /api/run -> lib/agents/run).
 
 const Body = z.object({
   text: z.string().trim().min(1, "Texte vide").max(4000, "4000 caractères au maximum"),
 });
 
 // Les photos de repas envoyées dans la même minute ne déclenchent qu'une analyse :
-// la routine nutrition lit de toute façon tous les repas en attente.
+// l'agent nutrition lit de toute façon tous les repas en attente.
 const COALESCE_SECONDS: Partial<Record<string, number>> = { nutrition: 60 };
 
 const HTTP_STATUS: Record<FireOutcome["status"], number> = {
   sent: 200,
   coalesced: 200,
   pending: 202, // accepté, rejoué par /api/cron/tick
-  failed: 502, // l'API des routines a refusé la demande
+  failed: 502, // lancement impossible (configuration, budget, erreurs répétées)
   refused: 409, // agent désactivé ou demande non enregistrée
 };
 

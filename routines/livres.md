@@ -2,12 +2,11 @@
 
 | Réglage | Valeur |
 | --- | --- |
-| Nom de la routine | `livres` |
+| Agent | `livres` |
 | Déclencheurs | API (à chaque livre ajouté, bouton « Lancer maintenant ») ; horaire `30 6 * * *` (06:30, avant Jarvis : fiches en retard et entretien des questions de révision), fuseau Europe/Paris |
-| Connecteurs | claude.ai : Supabase (projet hapaxio) ; Google Drive en lecture (ouvrir le fichier indiqué par Grégoire ; jamais créer, modifier, partager ni supprimer). Aucun serveur Composio |
-| Réseau | Autoriser `res.cloudinary.com` (textes et PDF fournis par Grégoire) |
-| Modèle conseillé | Opus pour les fiches ; Sonnet suffit si l'usage de l'abonnement devient un problème |
-| Variables Vercel | `ROUTINE_URL_LIVRES`, `ROUTINE_TOKEN_LIVRES` |
+| Outils | `sql`, `fetch_file` (fichiers Cloudinary) |
+| Modèle | Haiku 5.5 par défaut, modifiable dans /agents. Conseil : Opus pour les fiches ; Sonnet suffit si le coût devient un problème |
+| Connecteurs MCP | facultatifs, dans `MCP_SERVERS_LIVRES` : Google Drive en lecture seule |
 
 <!-- prompt -->
 ## Mission : livres
@@ -43,7 +42,7 @@ un fichier Drive pour un livre déjà fiché vaut demande de refaire la fiche à
      `basis = 'provided_text'`. N'ouvre que ce fichier : ne parcours pas le reste du Drive, ne crée, ne modifie,
      ne partage et ne supprime rien. Plusieurs fichiers portent le même nom : n'en choisis aucun, demande
      précision par une notification `important`.
-   - Autre `source_file_url` (Cloudinary) : télécharge le fichier (`curl -sS -f -o /tmp/book-<id> "<url>"`) et
+   - Autre `source_file_url` (Cloudinary) : ouvre le fichier avec l'outil `fetch_file` (URL = `source_file_url`) et
      lis-le (texte, notes ou PDF) : `basis = 'provided_text'`.
    - Pas de fichier, ou lecture impossible (Drive absent, accès refusé, téléchargement en échec) : appuie-toi
      sur tes connaissances générales : `basis = 'general_knowledge'`, et la fiche commence par

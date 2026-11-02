@@ -4,7 +4,8 @@ import type { FireStatus, RunStatus } from "@hapaxio/shared/database";
 export const RUN_STATUS_LABELS: Record<RunStatus, string> = { ok: "OK", error: "Erreur" };
 export const FIRE_STATUS_LABELS: Record<FireStatus, string> = {
   pending: "En attente",
-  sent: "Envoyée",
+  sent: "En cours",
+  done: "Terminée",
   failed: "Échec",
 };
 

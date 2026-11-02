@@ -2,12 +2,11 @@
 
 | Réglage | Valeur |
 | --- | --- |
-| Nom de la routine | `social` |
+| Agent | `social` |
 | Déclencheurs | Horaire `0 18 * * 0` (dimanche 18:00, prépare la semaine), fuseau Europe/Paris ; API (post précis, bouton « Lancer maintenant ») |
-| Connecteurs | claude.ai : Supabase (projet hapaxio). Composio : serveur MCP dédié `hapaxio-social` avec github en lecture seule (dépôts et commits de gregdespa) et linkedin limité à la lecture de son profil et à la création d'un post. Aucun dépôt attaché. Ni Instagram (brouillons seulement, dans hapaxio), ni Firebase, ni Gmail |
-| Réseau | Accès par défaut |
-| Modèle conseillé | Opus (qualité d'écriture) |
-| Variables Vercel | `ROUTINE_URL_SOCIAL`, `ROUTINE_TOKEN_SOCIAL` |
+| Outils | `sql` |
+| Modèle | Haiku 5.5 par défaut, modifiable dans /agents. Conseil : Opus (qualité d'écriture) |
+| Connecteurs MCP | facultatifs, dans `MCP_SERVERS_SOCIAL` : GitHub en lecture seule (dépôts de gregdespa) et LinkedIn limité à la lecture du profil et à la création d'un post |
 
 <!-- prompt -->
 ## Mission : réseaux sociaux
@@ -176,8 +175,7 @@ select id, project, published_url from public.social_posts
 ```
 
 4. Composio linkedin absent ou en panne : ne publie rien, ne réserve rien, `status = 'error'` et une
-   notification `important`. Sans connecteur Supabase (plan B), aucune publication n'est possible : même
-   conduite.
+   notification `important`.
 5. Avec LinkedIn, n'appelle que la lecture du profil connecté et la création de post : jamais de commentaire,
    de réaction, de partage, de suppression, de message ni de lecture d'autres profils.
 

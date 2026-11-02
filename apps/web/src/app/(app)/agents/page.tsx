@@ -1,15 +1,19 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { AgentRow } from "@hapaxio/shared/database";
-import { AGENT_SLUGS, isAgentSlug } from "@hapaxio/shared/constants";
+import { AGENT_SLUGS, DEFAULT_MONTHLY_BUDGET_USD, isAgentSlug } from "@hapaxio/shared/constants";
+import { formatUsd } from "@/lib/agents/pricing";
 import { requireUser } from "@/lib/auth";
+import { monthStartParis } from "@/lib/fire";
 import { cn } from "@/lib/utils";
 import { EmptyState, PageHeader } from "@/components/page-header";
 import { RealtimeRefresh } from "@/components/realtime-refresh";
 import { AgentCard, type AgentCardData } from "@/components/agents/agent-card";
+import { AllModelsSelect, EnableSchedulingButton } from "@/components/agents/agent-controls";
 import { FireLog, RunLog } from "@/components/agents/agent-logs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { nextRun, routineConfigured } from "./schedule";
+import { Progress } from "@/components/ui/progress";
+import { agentsConfigProblem, nextRun } from "./schedule";
 
 export const metadata: Metadata = { title: "Agents" };
 
@@ -36,11 +40,24 @@ export default async function AgentsPage({
     firesQuery = firesQuery.eq("agent_slug", filter);
   }
 
-  const [agentsRes, runsRes, firesRes] = await Promise.all([
+  const [agentsRes, runsRes, firesRes, costsRes, budgetRes, tickRes] = await Promise.all([
     supabase.from("agents").select("*").order("created_at", { ascending: true }),
     runsQuery,
     firesQuery,
+    supabase.from("fire_requests").select("agent_slug, cost_usd").gte("created_at", monthStartParis(now)).not("cost_usd", "is", null),
+    supabase.from("settings").select("value").eq("key", "llm_budget").maybeSingle(),
+    supabase.rpc("tick_configured"),
   ]);
+
+  const costByAgent = new Map<string, number>();
+  for (const row of costsRes.data ?? []) {
+    costByAgent.set(row.agent_slug, (costByAgent.get(row.agent_slug) ?? 0) + Number(row.cost_usd ?? 0));
+  }
+  const monthCost = [...costByAgent.values()].reduce((a, b) => a + b, 0);
+  const budgetValue = (budgetRes.data?.value as { monthly_usd?: unknown } | null)?.monthly_usd;
+  const budget = typeof budgetValue === "number" ? budgetValue : DEFAULT_MONTHLY_BUDGET_USD;
+  const configProblem = agentsConfigProblem();
+  const scheduling = tickRes.data === true;
 
   const agents: AgentRow[] = (agentsRes.data ?? []).sort((a, b) => slugOrder(a.slug) - slugOrder(b.slug));
 
@@ -62,7 +79,8 @@ export default async function AgentsPage({
     return {
       agent,
       lastRun: lastRuns[i].data ?? null,
-      configured: routineConfigured(agent.slug),
+      configured: configProblem === null,
+      monthCost: costByAgent.get(agent.slug) ?? 0,
       next,
       invalidCrons: invalid,
     };
@@ -70,7 +88,6 @@ export default async function AgentsPage({
 
   const names: Record<string, string> = Object.fromEntries(agents.map((a) => [a.slug, a.name]));
   const loadError = [agentsRes, runsRes, firesRes].find((r) => r.error)?.error;
-  const unconfigured = cards.filter((c) => !c.configured).length;
 
   const filterHref = (slug: string | null) => (slug ? `/agents?agent=${slug}` : "/agents");
 
@@ -81,9 +98,7 @@ export default async function AgentsPage({
         title="Agents"
         description={
           agents.length > 0
-            ? `${agents.filter((a) => a.enabled).length} actifs sur ${agents.length}${
-                unconfigured > 0 ? ` · ${unconfigured} routine${unconfigured > 1 ? "s" : ""} non configurée${unconfigured > 1 ? "s" : ""}` : ""
-              }`
+            ? `${agents.filter((a) => a.enabled).length} actifs sur ${agents.length} · API Claude, facturation à l'usage`
             : undefined
         }
       />
@@ -93,6 +108,38 @@ export default async function AgentsPage({
           Lecture incomplète : {loadError.message}
         </p>
       )}
+
+      {configProblem && (
+        <p className="mb-4 rounded-lg border border-amber-500/40 p-3 text-sm text-amber-400">
+          Les agents ne peuvent pas tourner : {configProblem}.
+        </p>
+      )}
+
+      <Card size="sm" className="mb-6">
+        <CardContent className="grid gap-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:items-center">
+          <div className="space-y-2">
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-sm font-medium">Dépenses du mois</span>
+              <span className="text-sm tabular-nums">
+                {formatUsd(monthCost)} <span className="text-muted-foreground">sur {formatUsd(budget)}</span>
+              </span>
+            </div>
+            <Progress value={budget > 0 ? Math.min(100, (monthCost / budget) * 100) : 100} aria-label="Budget consommé" />
+            <p className="text-xs text-muted-foreground">
+              Estimation d&apos;après les tarifs publics. Au-delà du budget (modifiable dans{" "}
+              <Link href="/settings#budget" className="text-primary hover:underline">
+                Réglages
+              </Link>
+              ), les agents ne sont plus lancés jusqu&apos;au mois suivant.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 md:justify-end">
+            <AllModelsSelect />
+            {scheduling && <span className="text-xs text-muted-foreground">Planification active (toutes les 5 min)</span>}
+            <EnableSchedulingButton label={scheduling ? "Réenregistrer l'URL" : "Activer la planification"} />
+          </div>
+        </CardContent>
+      </Card>
 
       {agents.length === 0 ? (
         <EmptyState>

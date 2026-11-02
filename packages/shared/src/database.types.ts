@@ -30,7 +30,8 @@ export type MealStatus = "pending_analysis" | "analyzed";
 export type WorkoutStatus = "planned" | "done";
 export type BookStatus = "to_read" | "reading" | "done";
 export type NoteBasis = "provided_text" | "general_knowledge";
-export type FireStatus = "pending" | "sent" | "failed";
+export type FireStatus = "pending" | "sent" | "done" | "failed";
+export type FireKind = "manual" | "scheduled";
 
 export type BriefingPlan = {
   priorities?: string[];
@@ -57,7 +58,7 @@ export type AgentRow = Base & {
   enabled: boolean;
   schedule_cron: string[];
   schedule_label: string | null;
-  routine_ref: string | null;
+  model: string;
   last_run_at: string | null;
 };
 export type AgentRunRow = Base & {
@@ -215,8 +216,19 @@ export type FireRequestRow = Base & {
   attempts: number;
   next_attempt_at: string;
   sent_at: string | null;
-  session_url: string | null;
   last_error: string | null;
+  kind: FireKind;
+  scheduled_for: string | null;
+  model: string | null;
+  finished_at: string | null;
+  turns: number | null;
+  input_tokens: number | null;
+  output_tokens: number | null;
+  cache_read_tokens: number | null;
+  cache_write_tokens: number | null;
+  web_searches: number | null;
+  cost_usd: number | null;
+  result_text: string | null;
 };
 
 export type Database = {
@@ -224,7 +236,7 @@ export type Database = {
     Tables: {
       settings: Table<SettingRow, "updated_at">;
       goals: Table<GoalRow, "target" | "active">;
-      agents: Table<AgentRow, "enabled" | "schedule_cron" | "schedule_label" | "routine_ref" | "last_run_at">;
+      agents: Table<AgentRow, "enabled" | "schedule_cron" | "schedule_label" | "model" | "last_run_at">;
       agent_runs: Table<AgentRunRow, "started_at" | "finished_at" | "summary" | "error">;
       briefings: Table<BriefingRow, "date" | "section" | "plan">;
       tasks: Table<TaskRow, "notes" | "due_at" | "status" | "project" | "priority" | "source" | "done_at">;
@@ -279,7 +291,23 @@ export type Database = {
       >;
       fire_requests: Table<
         FireRequestRow,
-        "status" | "attempts" | "next_attempt_at" | "sent_at" | "session_url" | "last_error"
+        | "status"
+        | "attempts"
+        | "next_attempt_at"
+        | "sent_at"
+        | "last_error"
+        | "kind"
+        | "scheduled_for"
+        | "model"
+        | "finished_at"
+        | "turns"
+        | "input_tokens"
+        | "output_tokens"
+        | "cache_read_tokens"
+        | "cache_write_tokens"
+        | "web_searches"
+        | "cost_usd"
+        | "result_text"
       >;
     };
     Views: { [_ in never]: never };
@@ -289,6 +317,8 @@ export type Database = {
       purge_lost_leads: { Args: Record<PropertyKey, never>; Returns: number };
       configure_push: { Args: { p_url: string; p_secret: string }; Returns: undefined };
       push_configured: { Args: Record<PropertyKey, never>; Returns: boolean };
+      configure_tick: { Args: { p_url: string; p_secret: string }; Returns: undefined };
+      tick_configured: { Args: Record<PropertyKey, never>; Returns: boolean };
     };
     Enums: { [_ in never]: never };
     CompositeTypes: { [_ in never]: never };

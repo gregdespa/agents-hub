@@ -90,9 +90,21 @@ insert into public.agent_runs (agent_slug, started_at, finished_at, status, summ
   ('sport', pg_temp.paris_at(-3, '19:00'), pg_temp.paris_at(-3, '19:04'), 'ok', '4 séances planifiées (semaine normale), bilan écrit.', null),
   ('social', pg_temp.paris_at(-3, '18:00'), pg_temp.paris_at(-3, '18:05'), 'ok', '3 posts préparés (perso, hapaxio, shakeup).', null);
 
-insert into public.fire_requests (agent_slug, text, status, attempts, next_attempt_at, sent_at, session_url) values
-  ('jarvis', 'Bloque-moi deux heures demain matin pour la candidature Anthrop Labs.', 'sent', 1, pg_temp.paris_at(-1, '18:12'),
-   pg_temp.paris_at(-1, '18:12'), 'https://claude.ai/code/session_demo');
+insert into public.fire_requests (agent_slug, text, kind, scheduled_for, status, attempts, next_attempt_at, sent_at,
+  finished_at, model, turns, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, web_searches, cost_usd, result_text) values
+  ('jarvis', 'Bloque-moi deux heures demain matin pour la candidature Anthrop Labs.', 'manual', null, 'done', 1,
+   pg_temp.paris_at(-1, '18:12'), pg_temp.paris_at(-1, '18:12'), pg_temp.paris_at(-1, '18:13'), 'claude-haiku-5-5',
+   6, 4200, 1800, 52000, 9000, 0, 0.00284, 'Créneau proposé demain 09:00-11:00 dans /inbox.'),
+  ('jarvis', 'Exécution planifiée', 'scheduled', pg_temp.paris_at(0, '07:30'), 'done', 1,
+   pg_temp.paris_at(0, '07:30'), pg_temp.paris_at(0, '07:30'), pg_temp.paris_at(0, '07:34'), 'claude-haiku-5-5',
+   14, 9800, 6100, 160000, 12000, 0, 0.00927, 'Briefing du matin écrit, 2 tâches créées, 1 urgence.'),
+  ('veille', 'Exécution planifiée', 'scheduled', pg_temp.paris_at(0, '07:00'), 'done', 1,
+   pg_temp.paris_at(0, '07:00'), pg_temp.paris_at(0, '07:00'), pg_temp.paris_at(0, '07:06'), 'claude-haiku-5-5',
+   11, 21000, 4300, 88000, 15000, 6, 0.06604, '5 actualités ajoutées.');
+
+-- Accès local de l'outil sql des agents (AGENT_DATABASE_URL=postgresql://hapaxio_agent:agent-local@127.0.0.1:54322/postgres).
+-- En production, le mot de passe est défini à la main (README, « Mise en production »).
+alter role hapaxio_agent with login password 'agent-local';
 
 -- ---------------------------------------------------------------------------
 -- Leads, offres, posts (identifiants fixes pour lier les validations)

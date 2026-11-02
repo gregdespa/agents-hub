@@ -2,12 +2,11 @@
 
 | Réglage | Valeur |
 | --- | --- |
-| Nom de la routine | `jarvis` |
+| Agent | `jarvis` |
 | Déclencheurs | Horaire `30 7 * * *` (07:30, briefing du matin) et `30 21 * * *` (21:30, bilan du soir), fuseau Europe/Paris ; API (barre « Demande à Jarvis », bouton « Lancer maintenant ») |
-| Connecteurs | claude.ai : Supabase (projet hapaxio) ; Gmail (rechercher, lire, créer des brouillons ; jamais d'envoi ni de suppression). Composio : serveur MCP dédié `hapaxio-jarvis`, toolkit googlecalendar en lecture seule (lister et lire les événements), quand il sera ajouté. Rien d'autre : ni Telegram (le serveur envoie), ni Firebase, ni Notion |
-| Réseau | Accès par défaut, aucun domaine à ajouter |
-| Modèle conseillé | Opus (synthèse et arbitrage quotidiens) ; Sonnet si l'usage de l'abonnement devient un problème |
-| Variables Vercel | `ROUTINE_URL_JARVIS`, `ROUTINE_TOKEN_JARVIS` |
+| Outils | `sql` |
+| Modèle | Haiku 5.5 par défaut, modifiable dans /agents. Conseil : Opus (synthèse et arbitrage quotidiens) ; Sonnet si le coût devient un problème |
+| Connecteurs MCP | facultatifs, dans `MCP_SERVERS_JARVIS` : Gmail (rechercher, lire, créer des brouillons ; jamais d'envoi ni de suppression) et Google Calendar en lecture seule |
 
 <!-- prompt -->
 ## Mission : Jarvis

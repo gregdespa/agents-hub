@@ -2,12 +2,11 @@
 
 | Réglage | Valeur |
 | --- | --- |
-| Nom de la routine | `stage` |
+| Agent | `stage` |
 | Déclencheurs | Horaire `0 8 * * *` (08:00, nouvelles offres ; point hebdomadaire le vendredi dans la même exécution), fuseau Europe/Paris ; API (préparer une candidature précise, bouton « Lancer maintenant ») |
-| Connecteurs | claude.ai : Supabase (projet hapaxio) ; Gmail en lecture (rechercher, lire ; ni envoi, ni suppression, ni brouillon) pour repérer les réponses des recruteurs. Outils web intégrés. Ni Notion, ni Composio (pas de LinkedIn) |
-| Réseau | Accès par défaut ; si nécessaire, autoriser les pages carrières (boards.greenhouse.io, jobs.lever.co, jobs.ashbyhq.com, workatastartup.com, wellfound.com, welcometothejungle.com) |
-| Modèle conseillé | Opus (lettres fidèles au CV) ; Sonnet acceptable pour la seule collecte |
-| Variables Vercel | `ROUTINE_URL_STAGE`, `ROUTINE_TOKEN_STAGE` |
+| Outils | `sql`, `web_search`, `web_fetch` |
+| Modèle | Haiku 5.5 par défaut, modifiable dans /agents. Conseil : Opus (lettres fidèles au CV) ; Sonnet acceptable pour la seule collecte |
+| Connecteurs MCP | facultatifs, dans `MCP_SERVERS_STAGE` : Gmail en lecture seule (réponses des recruteurs) |
 
 <!-- prompt -->
 ## Mission : stage

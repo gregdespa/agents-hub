@@ -1,6 +1,7 @@
 import "server-only";
 import { CronExpressionParser } from "cron-parser";
 import { TIMEZONE } from "@hapaxio/shared/constants";
+import { missingConfig } from "@/lib/fire";
 
 // Prochain déclenchement parmi les crons d'un agent (fuseau Europe/Paris).
 // Les crons illisibles sont ignorés et signalés.
@@ -18,9 +19,7 @@ export function nextRun(crons: string[], now: Date): { next: Date | null; invali
   return { next, invalid };
 }
 
-// Une paire ROUTINE_URL_<SLUG> / ROUTINE_TOKEN_<SLUG> est-elle présente ? Ne renvoie qu'un booléen.
-export function routineConfigured(slug: string): boolean {
-  if (!/^[a-z][a-z0-9_]*$/.test(slug)) return false;
-  const key = slug.toUpperCase();
-  return Boolean(process.env[`ROUTINE_URL_${key}`] && process.env[`ROUTINE_TOKEN_${key}`]);
+// Ce qui manque au serveur pour exécuter les agents (clé API, accès base…), ou null.
+export function agentsConfigProblem(): string | null {
+  return missingConfig();
 }

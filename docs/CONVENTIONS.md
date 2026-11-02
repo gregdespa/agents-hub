@@ -7,10 +7,9 @@ Lire avec `docs/spec.md`. Interface et textes en français ; code, tables, colon
 | Chemin | Rôle |
 | --- | --- |
 | `apps/web` | Dashboard Next.js 16 (App Router), Tailwind 4, shadcn/ui (Radix) |
-| `packages/shared` | Types du schéma (`@hapaxio/shared/database`), constantes et libellés (`@hapaxio/shared/constants`), client des routines (`@hapaxio/shared/routines`) |
+| `packages/shared` | Types du schéma (`@hapaxio/shared/database`), constantes, libellés et modèles proposés (`@hapaxio/shared/constants`) |
 | `supabase/migrations` | Schéma SQL : source de vérité des tables, contraintes et formats JSON |
-| `routines/` | Prompts des routines Claude Code (un fichier par agent) |
-| `feasibility/` | Scripts de l'étape 1 |
+| `routines/` | Prompts des agents (un fichier par agent, règles communes) ; `node routines/build.ts` génère `apps/web/src/lib/agents/prompts.generated.ts` |
 
 ## Next.js 16 : ce qui change
 
@@ -29,7 +28,10 @@ Lire avec `docs/spec.md`. Interface et textes en français ; code, tables, colon
   `const { supabase } = await getSessionOrThrow()`, valident l'entrée avec `zod`, puis appellent
   `revalidatePath("/<page>")`. Retourner `{ ok: true } | { ok: false, error: string }` ; afficher l'erreur
   par `toast` (`sonner`).
-- Clé secrète Supabase (`@/lib/supabase/admin`) : uniquement dans les routes sans session (cron, ingestion).
+- Clé secrète Supabase (`@/lib/supabase/admin`) : uniquement dans les routes sans session (cron, run, push, Telegram).
+- Agents : la boucle et les outils sont dans `@/lib/agents` (API Claude, SDK `@anthropic-ai/sdk`). Ne pas
+  appeler l'API ailleurs ; un nouvel outil d'agent passe par `lib/agents/tools.ts` et ses droits en base par le
+  rôle `hapaxio_agent`.
 - Déclencher un agent : `requestFire(supabase, slug, texte, { coalesceSeconds? })` de `@/lib/fire`. Il gère la
   file `fire_requests`, la limite horaire et les réessais. Afficher le résultat (`sent`, `pending`, `coalesced`,
   `failed`, `refused`) en toast.

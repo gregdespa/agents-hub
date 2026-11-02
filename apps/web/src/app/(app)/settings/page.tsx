@@ -1,7 +1,13 @@
 import type { Metadata } from "next";
 import { TriangleAlertIcon } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
-import { NewsSourcesForm, NotificationRulesForm, SocialSettingsForm, TargetZonesForm } from "@/components/settings/agent-forms";
+import {
+  BudgetForm,
+  NewsSourcesForm,
+  NotificationRulesForm,
+  SocialSettingsForm,
+  TargetZonesForm,
+} from "@/components/settings/agent-forms";
 import { SenderIdentityForm, VipListForm } from "@/components/settings/contact-forms";
 import { DataSection } from "@/components/settings/data-section";
 import { GoalsSection } from "@/components/settings/goals-section";
@@ -119,6 +125,14 @@ export default async function SettingsPage() {
           description="Jarvis surveille les réponses de ces contacts."
         >
           <VipListForm value={values.vip_list} />
+        </SettingsSection>
+
+        <SettingsSection
+          id="budget"
+          title="Budget de l'API Claude"
+          description="Les agents tournent sur ta clé API, facturée à l'usage. Choix du modèle de chaque agent dans /agents."
+        >
+          <BudgetForm value={values.llm_budget} />
         </SettingsSection>
 
         <SettingsSection

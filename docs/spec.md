@@ -2,6 +2,12 @@
 
 Oct 20, 2026 · @Greg
 
+> **Décision du 2 novembre 2026 — agents sur l'API Claude.** Les agents ne sont plus des routines Claude Code :
+> le serveur les exécute avec l'API Claude (clé API facturée à l'usage), modèle choisi par agent dans `/agents`
+> (Haiku 5.5 par défaut), budget mensuel dans `/settings`. Cela remplace le principe « Sans API facturée » et la
+> section « Liaison avec Claude (routines et jetons) » ci-dessous ; le reste de la spécification (missions,
+> règles communes, validation humaine, données) est inchangé. Mise en place : `routines/SETUP.md`.
+
 ## Vision et principes
 
 hapaxio est l'équipe d'agents IA personnelle de Grégoire Desparain : des « employés » spécialisés, pilotés depuis une web app (puis une app iPhone), qui l'aident chaque jour sur ShakeUp, hapaxio, sa recherche de stage, ses réseaux sociaux, sa santé et sa veille. Un seul utilisateur, usage personnel.

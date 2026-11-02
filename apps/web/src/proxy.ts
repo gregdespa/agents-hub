@@ -1,8 +1,8 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-// Routes accessibles sans session. Les routes cron, ingestion, telegram et push vérifient leur propre secret.
-const PUBLIC_PATHS = ["/login", "/auth/", "/api/cron/", "/api/ingest", "/api/telegram", "/api/push", "/manifest.webmanifest"];
+// Routes accessibles sans session. Les routes cron, run, telegram et push vérifient leur propre secret.
+const PUBLIC_PATHS = ["/login", "/auth/", "/api/cron/", "/api/run", "/api/telegram", "/api/push", "/manifest.webmanifest"];
 
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
