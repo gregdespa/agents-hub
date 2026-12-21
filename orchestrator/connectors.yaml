@@ -1,0 +1,118 @@
+# Connecteurs MCP externes. Chaque agent choisit dans son YAML ceux qu'il peut utiliser (ex. "postzen:list*").
+#
+# - url / headers : ${VAR} est lu dans l'environnement ; une variable absente désactive le connecteur.
+# - allow : liste blanche des outils exposés (motifs fnmatch) ; deny : liste noire, prioritaire.
+# - approval : outils d'action. L'appel d'un agent crée une demande de validation (notification et carte dans l'app) ; l'action
+#   n'est exécutée qu'après l'accord de Grégoire, avec exactement les arguments affichés.
+#
+# Règle : lire et préparer sans validation, tout ce qui part à l'extérieur passe par approval.
+# WhatsApp (WAHA) est un outil intégré, configuré par WAHA_URL et WAHA_API_KEY (orchestrator/tools/builtin.py).
+
+connectors:
+  - name: postzen
+    description: Instagram (DM, commentaires) et LinkedIn (publication, statistiques) via PostZen
+    url: https://mcp.postzen.dev/mcp
+    headers:
+      Authorization: Bearer ${POSTZEN_API_KEY}
+    allow:
+      - listAccounts
+      - getUsage
+      - listInboxConversations
+      - searchInboxConversations
+      - getInboxConversation
+      - listInboxConversationMessages
+      - listInboxComments
+      - listInboxPostComments
+      - listPosts
+      - getPost
+      - getAnalytics
+      - getAccountInsights
+      - getFollowerStats
+      - getDailyMetrics
+      - getBestTimeToPost
+      - getNextQueueSlot
+      - createPost
+      - updatePost
+      - sendInboxMessage
+      - replyToInboxPost
+      - sendInboxCommentPrivateReply
+    deny:
+      - delete*
+      - disconnectAccount
+      - "*Webhook*"
+      - "*CommentAutomation*"
+      - "*Profile"
+      - createConnectUrl
+      - bulkCreateContacts
+    approval:
+      - createPost
+      - updatePost
+      - sendInboxMessage
+      - replyToInboxPost
+      - sendInboxCommentPrivateReply
+
+  - name: composio
+    description: Mails, agenda et LinkedIn via Composio Connect (toutes les boîtes connectées)
+    url: ${COMPOSIO_MCP_URL}
+    headers:
+      x-consumer-api-key: ${COMPOSIO_API_KEY}
+    # Composio Connect expose des outils « méta » : COMPOSIO_MULTI_EXECUTE_TOOL lance n'importe quelle action
+    # (GMAIL_SEND_EMAIL, GOOGLECALENDAR_CREATE_EVENT…). La politique porte donc sur l'action nommée dans l'appel :
+    # lecture libre ; envoi, création, modification : validation dans l'app ; suppression : refusée.
+    allow:
+      - COMPOSIO_SEARCH_TOOLS
+      - COMPOSIO_GET_TOOL_SCHEMAS
+      - COMPOSIO_MULTI_EXECUTE_TOOL
+    # Jamais exposés : exécution de code, shell distant, appels proxy, gestion des connexions.
+    deny:
+      - COMPOSIO_REMOTE_*
+      - COMPOSIO_PROXY_*
+      - COMPOSIO_MANAGE_*
+      - COMPOSIO_WAIT_*
+    actions_via:
+      - COMPOSIO_MULTI_EXECUTE_TOOL
+    action_read:
+      - GMAIL_FETCH*
+      - GMAIL_GET*
+      - GMAIL_LIST*
+      - GMAIL_SEARCH*
+      - GOOGLECALENDAR_EVENTS_LIST*
+      - GOOGLECALENDAR_FIND*
+      - GOOGLECALENDAR_GET*
+      - GOOGLECALENDAR_LIST*
+      - LINKEDIN_GET*
+    action_deny:
+      - "*DELETE*"
+      - "*TRASH*"
+      - "*REMOVE*"
+      - "*EMPTY*"
+
+  - name: github
+    description: GitHub en lecture seule (serveur MCP officiel distant)
+    url: https://api.githubcopilot.com/mcp/
+    headers:
+      Authorization: Bearer ${GITHUB_PAT}
+      X-MCP-Readonly: "true"
+      X-MCP-Toolsets: repos,issues,pull_requests,actions
+    allow: ["*"]
+
+  - name: browser
+    description: Navigateur sans interface (Playwright MCP sur le VPS), en lecture seule
+    url: ${BROWSER_MCP_URL}
+    allow:
+      - browser_navigate
+      - browser_navigate_back
+      - browser_snapshot
+      - browser_take_screenshot
+      - browser_wait_for
+      - browser_tabs
+      - browser_close
+    # Clic, saisie, envoi de formulaire et exécution de JavaScript sont exclus : un clic peut valider une action
+    # sans validation. À n'ajouter qu'en connaissance de cause.
+    deny:
+      - browser_click
+      - browser_type
+      - browser_fill_form
+      - browser_evaluate
+      - browser_file_upload
+      - browser_run_code

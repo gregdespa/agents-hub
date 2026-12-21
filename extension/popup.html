@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<style>
+  body{font:14px system-ui;width:260px;margin:0;padding:16px;color:#111827}
+  h1{font-size:15px;margin:0 0 4px}
+  p{margin:0 0 12px;color:#6b7280;font-size:12px}
+  button{width:100%;padding:10px;border:0;border-radius:8px;font:600 14px system-ui;cursor:pointer;margin-bottom:8px}
+  #fill{background:#111827;color:#fff}#fill:hover{background:#4f46e5}
+  .sec{background:#f3f4f6;color:#111827}
+  #msg{font-size:12px;min-height:16px;color:#374151}
+</style>
+</head>
+<body>
+  <h1>⚡ Hapaxio Autofill</h1>
+  <p id="status">…</p>
+  <button id="fill">Remplir cette page</button>
+  <button id="sync" class="sec">Synchroniser le profil</button>
+  <button id="opts" class="sec">Modifier mon profil</button>
+  <div id="msg"></div>
+  <script src="popup.js"></script>
+</body>
+</html>

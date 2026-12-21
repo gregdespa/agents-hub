@@ -1,0 +1,26 @@
+# Agent repris de hapaxio : il travaille dans la base hapaxio (outil sql) avec son prompt d'origine.
+slug: veille
+name: Veille tech et IA
+role: Cinq actualités IA et tech par jour, digest le dimanche.
+default_model: mistral-medium
+payload_tag: routine-fire-payload
+web_search_limit: 10
+max_turns: 8
+scheduled_max_turns: 40
+token_budget: 200000
+schedule: []  # à la demande : les horaires fixes sont des routines (routines/CALENDRIER.md)
+prompt_files:
+- hapaxio/common-rules.md
+- hapaxio/veille.md
+tools:
+- builtin:sql
+- builtin:web_search
+- kg:*
+- builtin:web_fetch
+keywords:
+- veille
+- actualité
+- actualités
+- news
+- nouveauté
+- annonce

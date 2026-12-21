@@ -1,0 +1,23 @@
+# Agent repris de hapaxio : il travaille dans la base hapaxio (outil sql) avec son prompt d'origine.
+slug: livres
+name: Livres
+role: Fiches de lecture et révision espacée.
+default_model: mistral-medium
+payload_tag: routine-fire-payload
+max_turns: 8
+scheduled_max_turns: 40
+token_budget: 200000
+schedule: []  # à la demande : les horaires fixes sont des routines (routines/CALENDRIER.md)
+prompt_files:
+- hapaxio/common-rules.md
+- hapaxio/livres.md
+tools:
+- builtin:sql
+- kg:*
+- builtin:fetch_file
+keywords:
+- livre
+- lecture
+- fiche de lecture
+- quiz
+- révision espacée

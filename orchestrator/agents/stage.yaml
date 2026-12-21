@@ -1,0 +1,27 @@
+# Agent repris de hapaxio : il travaille dans la base hapaxio (outil sql) avec son prompt d'origine.
+slug: stage
+name: Stage
+role: Offres de stage IA 2027, candidatures et suivi.
+default_model: mistral-medium
+payload_tag: routine-fire-payload
+web_search_limit: 15
+max_turns: 8
+scheduled_max_turns: 40
+token_budget: 200000
+schedule: []  # à la demande : les horaires fixes sont des routines (routines/CALENDRIER.md)
+prompt_files:
+- hapaxio/common-rules.md
+- hapaxio/stage.md
+tools:
+- builtin:sql
+- builtin:web_search
+- kg:*
+- builtin:web_fetch
+- mail:*
+keywords:
+- stage
+- offre de stage
+- candidature
+- internship
+- cv
+- lettre de motivation

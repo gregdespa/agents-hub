@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Hapaxio Autofill — Mon profil</title>
+<style>
+  body{font:14px system-ui;max-width:760px;margin:32px auto;padding:0 20px;color:#111827;background:#fafafa}
+  h1{font-size:22px;margin-bottom:4px}
+  h2{font-size:15px;margin:28px 0 10px;padding-bottom:6px;border-bottom:1px solid #e5e7eb}
+  .sub{color:#6b7280;margin:0 0 20px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#374151;font-weight:600}
+  label.full{grid-column:1/-1}
+  input,textarea{font:14px system-ui;padding:8px 10px;border:1px solid #d1d5db;border-radius:8px;background:#fff}
+  textarea{min-height:90px;resize:vertical}
+  button{font:600 14px system-ui;padding:9px 16px;border:0;border-radius:8px;cursor:pointer;background:#111827;color:#fff}
+  button.sec{background:#e5e7eb;color:#111827}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}
+  .custom{display:grid;grid-template-columns:200px 1fr 32px;gap:8px;margin-bottom:8px}
+  .custom button{padding:0;background:#fee2e2;color:#991b1b}
+  #toast{position:fixed;bottom:20px;right:20px;background:#111827;color:#fff;padding:10px 16px;border-radius:8px;display:none}
+  .hint{font-size:12px;color:#6b7280;font-weight:400}
+</style>
+</head>
+<body>
+  <h1>⚡ Hapaxio Autofill</h1>
+  <p class="sub">Ton profil candidat. Il reste dans ton navigateur et se synchronise avec agents-hub si tu es connecté. « Ask Mistral » lit ce profil et ce que le knowledge graph sait de toi (parcours, projets).</p>
+
+  <div id="fields"></div>
+
+  <h2>CV (PDF)</h2>
+  <div class="row">
+    <input type="file" id="cv" accept=".pdf,.doc,.docx">
+    <span id="cvName" class="hint"></span>
+  </div>
+  <p class="hint">Le CV est stocké localement et injecté automatiquement dans le champ « Resume / CV » des formulaires.</p>
+
+  <h2>Réponses perso</h2>
+  <p class="hint">Si la question contient le mot-clé, la réponse est insérée. Ex. « why » → ton paragraphe de motivation, « salary » → « Flexible ».</p>
+  <div id="custom"></div>
+  <button class="sec" id="addCustom">+ Ajouter une réponse</button>
+
+  <div class="row" style="margin-top:24px">
+    <button id="save">Enregistrer</button>
+  </div>
+
+  <h2>Connexion à agents-hub</h2>
+  <div id="sbStatus" class="hint"></div>
+  <div class="grid" style="margin-top:10px">
+    <label>URL d'agents-hub<input id="hxUrl" placeholder="https://hub.mondomaine.fr"></label>
+    <label>Jeton de l'extension (EXTENSION_TOKEN du .env)<input id="hxToken" type="password"></label>
+    <label>Cloudflare Access : Client ID <span class="hint">service token, si l'app est derrière Access</span><input id="cfId"></label>
+    <label>Cloudflare Access : Client Secret<input id="cfSecret" type="password"></label>
+  </div>
+  <div class="row">
+    <button id="login">Se connecter</button>
+    <button class="sec" id="pull">Récupérer depuis agents-hub</button>
+    <button class="sec" id="logout">Se déconnecter</button>
+  </div>
+
+  <div id="toast"></div>
+  <script src="profile.local.js" onerror="0"></script>
+  <script src="fields.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

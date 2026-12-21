@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#070b18">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Agents">
+  <title>agents-hub</title>
+  <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
+  <link rel="icon" href="/static/icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="/static/app.css?v=6">
+</head>
+<body>
+  <div class="wallpaper" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+
+  <nav class="dock glass" aria-label="Sections">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"></span><span>agents-hub</span></div>
+    <button class="dock-item active" data-view="chat" aria-label="Conversation">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 4v-4h0A1.5 1.5 0 0 1 4 14.5z"/></svg>
+      <span>Chat</span>
+    </button>
+    <button class="dock-item" data-view="approvals" aria-label="Validations">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.4-3 8.3-7 10-4-1.7-7-5.6-7-10V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>
+      <span>Validations</span><b class="badge" id="approvals-badge" hidden>0</b>
+    </button>
+    <button class="dock-item" data-view="agents" aria-label="Agents">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M3 19c0-3 2.2-5 5-5s5 2 5 5M11 19c0-3 2.2-5 5-5s5 2 5 5"/></svg>
+      <span>Agents</span>
+    </button>
+    <button class="dock-item" data-view="graph" aria-label="Graphe">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="7" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8.2 7.1l7.4.6M7.3 8.2l3.6 7.6M16.9 9.2l-3.7 6.7"/></svg>
+      <span>Graphe</span>
+    </button>
+    <button class="dock-item" data-view="usage" aria-label="Coûts">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+      <span>Coûts</span>
+    </button>
+  </nav>
+
+  <button class="bell glass" id="bell" aria-label="Notifications" type="button">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>
+    <b class="badge" id="notif-badge" hidden>0</b>
+  </button>
+
+  <main>
+    <!-- Conversation -->
+    <section class="view active" id="view-chat" aria-label="Conversation">
+      <header class="chatbar">
+        <button class="conv-btn" id="conv-btn" type="button" aria-haspopup="dialog">
+          <span class="conv-title" id="conv-title">Nouvelle conversation</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg>
+        </button>
+        <label class="pill glass model-pill"><span class="sr">Modèle</span>
+          <select id="model-select" aria-label="Modèle">
+            <option value="">Auto</option>
+            <option value="mistral-small">Small</option>
+            <option value="mistral-medium">Medium</option>
+            <option value="mistral-large">Large</option>
+          </select>
+        </label>
+      </header>
+
+      <div class="thread" id="thread" aria-live="polite"></div>
+      <div class="attachments" id="attachments" hidden></div>
+
+      <form class="composer glass" id="composer" autocomplete="off">
+        <input type="file" id="file-input" accept="image/*,application/pdf" multiple hidden>
+        <button type="button" class="tool-btn" id="attach" aria-label="Joindre une photo ou un PDF">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5l-8 8a5 5 0 0 1-7-7l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7L9.5 17a1.7 1.7 0 0 1-2.4-2.4L14 7.7"/></svg>
+        </button>
+        <textarea id="input" rows="1" placeholder="Demande à tes agents…" aria-label="Message" enterkeyhint="send"></textarea>
+        <button type="button" class="tool-btn" id="mic" aria-label="Dicter" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
+        </button>
+        <button type="submit" class="send" id="send" aria-label="Envoyer">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"/></svg>
+        </button>
+      </form>
+    </section>
+
+    <!-- Validations -->
+    <section class="view" id="view-approvals" aria-label="Validations">
+      <header class="topbar"><div><h1>Validations</h1><p class="subtle">Rien ne part sans ton accord.</p></div>
+        <div class="segmented glass" role="tablist">
+          <button class="seg active" data-status="pending" type="button">En attente</button>
+          <button class="seg" data-status="all" type="button">Historique</button>
+        </div>
+      </header>
+      <div class="list" id="approvals-list"></div>
+    </section>
+
+    <!-- Agents -->
+    <section class="view" id="view-agents" aria-label="Agents">
+      <header class="topbar"><div><h1>Agents</h1><p class="subtle" id="agents-sub"></p></div>
+        <button class="btn" type="button" id="open-integrations">Connecteurs</button></header>
+      <div class="grid" id="agents-grid"></div>
+    </section>
+
+    <!-- Connecteurs -->
+    <section class="view" id="view-integrations" aria-label="Connecteurs">
+      <header class="topbar"><div><h1>Connecteurs</h1><p class="subtle">Colle tes clés ici : elles restent sur ton serveur et ne sont jamais réaffichées en entier.</p></div>
+        <button class="btn" type="button" id="back-agents">Agents</button></header>
+      <div class="grid" id="integrations-grid"></div>
+    </section>
+
+    <!-- Graphe -->
+    <section class="view" id="view-graph" aria-label="Knowledge graph">
+      <header class="topbar"><div><h1>Graphe</h1><p class="subtle">Ce que voient les agents, sans appel LLM.</p></div></header>
+      <form class="search glass" id="graph-form">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+        <input id="graph-q" placeholder="Entité ou question" aria-label="Recherche" enterkeyhint="search">
+        <div class="segmented" role="tablist">
+          <button type="button" class="seg active" data-mode="entity">Entité</button>
+          <button type="button" class="seg" data-mode="context">Contexte</button>
+        </div>
+      </form>
+      <div id="graph-out"></div>
+    </section>
+
+    <!-- Coûts -->
+    <section class="view" id="view-usage" aria-label="Coûts">
+      <header class="topbar"><div><h1>Coûts</h1><p class="subtle">API Mistral plafonnée : au-delà, Large redescend sur Medium.</p></div></header>
+      <div class="grid usage-grid">
+        <article class="glass card"><h2>Aujourd'hui</h2><div class="gauge" id="gauge-day"></div></article>
+        <article class="glass card"><h2>Ce mois-ci</h2><div class="gauge" id="gauge-month"></div></article>
+        <article class="glass card wide"><h2>30 derniers jours</h2><div id="spend-chart" class="chart"></div></article>
+      </div>
+    </section>
+  </main>
+
+  <!-- Conversations -->
+  <dialog class="sheet glass" id="conv-sheet" aria-label="Conversations">
+    <div class="sheet-head"><h2>Conversations</h2><button class="icon-btn" data-close type="button" aria-label="Fermer">✕</button></div>
+    <button class="btn primary block" id="new-chat" type="button">Nouvelle conversation</button>
+    <label class="field"><span>Agent de la conversation</span>
+      <select id="agent-select"><option value="">Choix automatique</option></select>
+    </label>
+    <div class="conv-list" id="conv-list"></div>
+  </dialog>
+
+  <!-- Notifications -->
+  <dialog class="sheet glass" id="notif-sheet" aria-label="Notifications">
+    <div class="sheet-head"><h2>Notifications</h2><button class="icon-btn" data-close type="button" aria-label="Fermer">✕</button></div>
+    <div class="push-box" id="push-box"></div>
+    <div class="row-between"><span class="subtle" id="notif-count"></span><button class="btn small" id="read-all" type="button">Tout marquer comme lu</button></div>
+    <div class="notif-list" id="notif-list"></div>
+  </dialog>
+
+  <dialog class="sheet glass" id="token-sheet">
+    <form method="dialog" id="token-form">
+      <h2>Connexion</h2>
+      <p class="subtle">Derrière Cloudflare Access, la session suffit. Sinon, colle le token de l'orchestrateur.</p>
+      <input id="token-input" type="password" placeholder="ORCHESTRATOR_TOKEN" autocomplete="off" aria-label="Token">
+      <div class="actions"><button class="btn primary" value="ok">Se connecter</button></div>
+    </form>
+  </dialog>
+
+  <div class="toast glass" id="toast" role="status" hidden></div>
+  <script src="/static/app.js?v=6" defer></script>
+</body>
+</html>

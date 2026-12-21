@@ -1,0 +1,28 @@
+# Agent repris de hapaxio : il travaille dans la base hapaxio (outil sql) avec son prompt d'origine.
+slug: social
+name: Réseaux sociaux
+role: Brouillons de posts LinkedIn de la semaine et publication validée.
+default_model: mistral-medium
+payload_tag: routine-fire-payload
+max_turns: 8
+scheduled_max_turns: 40
+token_budget: 200000
+schedule: []  # à la demande : les horaires fixes sont des routines (routines/CALENDRIER.md)
+prompt_files:
+- hapaxio/common-rules.md
+- hapaxio/social.md
+tools:
+- builtin:sql
+- kg:*
+- github:*
+- composio:LINKEDIN_*
+- postzen:listPosts
+- postzen:getAnalytics
+- postzen:getBestTimeToPost
+- postzen:createPost
+keywords:
+- post
+- linkedin
+- réseaux sociaux
+- publication
+- publier

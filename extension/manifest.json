@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "Hapaxio Autofill",
+  "version": "0.3.0",
+  "description": "Remplit les formulaires de candidature (stages, jobs) en un clic à partir de ton profil, avec l'aide des agents d'agents-hub.",
+  "permissions": ["storage", "unlimitedStorage", "activeTab", "scripting"],
+  "host_permissions": ["<all_urls>"],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_popup": "popup.html", "default_title": "Hapaxio Autofill" },
+  "options_page": "options.html",
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["fields.js", "content.js"],
+      "all_frames": true,
+      "run_at": "document_idle"
+    }
+  ],
+  "commands": {
+    "fill-form": {
+      "suggested_key": { "default": "Alt+Shift+F", "mac": "Alt+Shift+F" },
+      "description": "Remplir le formulaire de candidature"
+    }
+  }
+}

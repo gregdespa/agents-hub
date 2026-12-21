@@ -1,0 +1,24 @@
+# Agent repris de hapaxio : il travaille dans la base hapaxio (outil sql) avec son prompt d'origine.
+slug: sport
+name: Coach sportif
+role: Plan d'entraînement et bilan des séances.
+default_model: mistral-medium
+payload_tag: routine-fire-payload
+max_turns: 8
+scheduled_max_turns: 40
+token_budget: 200000
+schedule: []  # à la demande : les horaires fixes sont des routines (routines/CALENDRIER.md)
+prompt_files:
+- hapaxio/common-rules.md
+- hapaxio/sport.md
+tools:
+- builtin:sql
+- kg:*
+keywords:
+- séance
+- entraînement
+- musculation
+- course
+- sport
+- rpe
+- programme

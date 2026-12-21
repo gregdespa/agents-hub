@@ -1,0 +1,105 @@
+# Lancement : cd infra && docker compose --env-file ../.env up -d --build
+# Profils optionnels : --profile whatsapp (WAHA), --profile browser (Playwright MCP).
+# Aucun port n'est publié sur l'hôte : l'accès passe par le tunnel Cloudflare (service cloudflared).
+
+name: agents-hub
+
+x-app: &app
+  build: { context: .., dockerfile: Dockerfile }
+  image: agents-hub:latest
+  env_file: ../.env
+  restart: unless-stopped
+  networks: [hub]
+  logging: { driver: json-file, options: { max-size: "10m", max-file: "3" } }
+
+services:
+  neo4j:
+    image: neo4j:5-community
+    restart: unless-stopped
+    environment:
+      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:?NEO4J_PASSWORD manquant}
+      NEO4J_server_memory_heap_max__size: 2G
+      NEO4J_server_memory_pagecache_size: 1G
+      NEO4J_dbms_security_procedures_unrestricted: ""
+    volumes: [neo4j-data:/data, neo4j-logs:/logs, ./backup/dumps:/backups]
+    networks: [hub]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:7474 >/dev/null || exit 1"]
+      interval: 15s
+      retries: 20
+
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    volumes: [ollama:/root/.ollama]
+    networks: [hub]
+    environment: { OLLAMA_KEEP_ALIVE: 24h, OLLAMA_NUM_PARALLEL: "2" }
+
+  ollama-pull:  # télécharge bge-m3 une fois (environ 1,2 Go), puis s'arrête
+    image: ollama/ollama:latest
+    depends_on: [ollama]
+    networks: [hub]
+    environment: { OLLAMA_HOST: "http://ollama:11434" }
+    entrypoint: ["/bin/sh", "-c", "sleep 5 && ollama pull bge-m3"]
+    restart: "no"
+
+  mcp:
+    <<: *app
+    command: ["python", "-m", "mcp_server.server"]
+    environment:
+      NEO4J_URI: bolt://neo4j:7687
+      OLLAMA_URL: http://ollama:11434
+    volumes: [cache:/app/data/cache]
+    depends_on:
+      neo4j: { condition: service_healthy }
+      ollama: { condition: service_started }
+
+  orchestrator:
+    <<: *app
+    environment:
+      KG_MCP_URL: http://mcp:8800/mcp
+    volumes: [state:/app/data/state]
+    depends_on: [mcp]
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment: { TUNNEL_TOKEN: "${CLOUDFLARE_TUNNEL_TOKEN:?CLOUDFLARE_TUNNEL_TOKEN manquant}" }
+    networks: [hub]
+    depends_on: [orchestrator]
+
+  # WhatsApp (non officiel, risque de bannissement du numéro) : activer avec --profile whatsapp
+  waha:
+    image: devlikeapro/waha:gows-arm
+    profiles: [whatsapp]
+    restart: unless-stopped
+    environment:
+      WAHA_API_KEY: ${WAHA_API_KEY:-}  # requis seulement avec --profile whatsapp
+      WAHA_DASHBOARD_ENABLED: "false"
+      WHATSAPP_SWAGGER_ENABLED: "false"
+      WHATSAPP_DEFAULT_ENGINE: GOWS
+      WAHA_PRINT_QR: "true"
+    volumes: [waha-sessions:/app/.sessions]
+    networks: [hub]
+
+  # Navigateur sans interface pour les agents (navigateur côté serveur) : --profile browser
+  playwright:
+    image: mcr.microsoft.com/playwright/mcp:latest
+    profiles: [browser]
+    restart: unless-stopped
+    command: ["--headless", "--browser", "chromium", "--no-sandbox", "--port", "8931", "--host", "0.0.0.0",
+              "--isolated", "--allowed-hosts", "playwright"]
+    networks: [hub]
+    shm_size: 1gb
+
+networks:
+  hub: {}
+
+volumes:
+  neo4j-data: {}
+  neo4j-logs: {}
+  ollama: {}
+  cache: {}
+  state: {}
+  waha-sessions: {}

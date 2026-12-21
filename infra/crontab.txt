@@ -1,0 +1,5 @@
+# Crontab de l'hôte (crontab -e). Heures en UTC si le VPS est en UTC : 01:30 UTC = 02:30 Paris en hiver.
+# Sauvegarde Neo4j vers Oracle Object Storage
+30 1 * * * /opt/agents-hub/infra/backup/neo4j_backup.sh >> /var/log/agents-hub-backup.log 2>&1
+# Ingestion de secours par Mistral si la routine de nuit n'a rien traité depuis 48 h (sans effet sinon)
+0 6 * * * cd /opt/agents-hub/infra && docker compose --env-file ../.env exec -T mcp python -m kg.fallback_ingest >> /var/log/agents-hub-fallback.log 2>&1
