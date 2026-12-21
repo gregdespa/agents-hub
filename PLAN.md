@@ -18,8 +18,8 @@ Référence : « Plan d'action — App d'agents avec knowledge graph ».
 
 ## Mise en production (à faire par Grégoire)
 
-- [ ] VPS Oracle ARM (Ampere A1, 4 OCPU, 24 Go) : voir `infra/README.md`
-- [ ] Domaine sur Cloudflare, tunnel, application Access (`hub.<domaine>`)
+- [x] VPS Oracle ARM (Ampere A1, 4 OCPU, 24 Go) : voir `infra/README.md`
+- [x] Domaine sur Cloudflare, tunnel, application Access (`hub.hapaxio.tech`, `kg.hapaxio.tech`)
 - [ ] Clés : Mistral (avec limite de dépense dans la console), ClickHouse Cloud
 - [ ] Clés VAPID (`infra/vapid_keys.py`), installation de l'app sur le téléphone, activation des notifications
 - [ ] Connecteurs : clé PostZen, session Composio (`la page Connecteurs`) et comptes Google et LinkedIn,
