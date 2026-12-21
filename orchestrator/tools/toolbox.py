@@ -21,7 +21,7 @@ def kg_connector(url: str, token: str) -> ConnectorConfig:
         description="Knowledge graph personnel (lecture seule)",
         url=url,
         headers={"Authorization": f"Bearer {token}"},
-        allow=["search_context", "get_entity", "get_summary"],
+        allow=["search_context", "get_entity", "get_summary", "list_pages", "read_page"],
     )
 
 

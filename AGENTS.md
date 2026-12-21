@@ -10,6 +10,8 @@ Projet personnel de Grégoire : agents qui partagent un knowledge graph. Code et
 - **`search_context` n'appelle jamais de LLM** et répond en moins d'une seconde (vérifié par `kg/bench.py`).
 - **Aucun secret dans le dépôt** : tout passe par `.env` (modèle : `.env.example`).
 - Les agents n'accèdent au graphe que par MCP avec le token de lecture ; l'écriture est réservée aux routines.
+  Les sessions Claude de Grégoire (token `claude`) lisent et gèrent les pages, sans toucher aux entités ni aux
+  épisodes. Les pages s'indexent sans LLM.
 - Les types d'entités et de relations sont des listes fermées (`kg/types.py`) : les étendre là, puis dans
   `routines/ingestion.md`, jamais à la volée.
 - Toute écriture du graphe est journalisée par lot et annulable (`python -m kg.cli undo <lot>`).

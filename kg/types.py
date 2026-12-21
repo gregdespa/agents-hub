@@ -43,7 +43,9 @@ RelationType = Literal[
 MAX_BATCH = 50
 MAX_NAME = 120
 MAX_SUMMARY = 1200
-MAX_EPISODE_TEXT = 200_000  # texte brut, découpé ensuite en morceaux de 300 à 500 jetons
+MAX_EPISODE_TEXT = 200_000
+MAX_PAGE_TEXT = 100_000  # page markdown (hackathons, CV, projets…), découpée et indexée à l'écriture
+PAGE_SLUG = r"^[a-z0-9][a-z0-9-]{0,59}$"  # texte brut, découpé ensuite en morceaux de 300 à 500 jetons
 
 
 def entity_key(name: str) -> str:
@@ -94,6 +96,6 @@ class EpisodeIn(BaseModel):
 class Fact(BaseModel):
     """Une ligne de contexte renvoyée aux agents."""
 
-    kind: Literal["summary", "entity", "relation", "episode"]
+    kind: Literal["summary", "page", "entity", "relation", "episode"]
     text: str
     score: float

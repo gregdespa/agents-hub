@@ -7,6 +7,8 @@ Les nœuds circulent sous forme de dicts :
   Entity  {id, key, name, type, aliases, alias_keys, summary, updated_at, created_batch, embedding}
   Episode {id, hash, source, date, text, processed, processed_batch, embedding}
   Summary {id, scope, text, updated_at, embedding}
+  Page    {slug, title, text, created_at, updated_at}  (texte complet, sans embedding)
+  PageChunk {id, page, title, text, updated_at, embedding}  (morceaux indexés d'une page)
   Relation{id, source, target, type, valid_from, valid_to, confidence, created_batch, updated_at}
 """
 
@@ -45,6 +47,11 @@ class GraphBackend(Protocol):
     async def save_summary(self, summary: Node) -> None: ...
     async def delete_summary(self, scope: str) -> None: ...
 
+    async def find_page(self, slug: str) -> Node | None: ...
+    async def list_pages(self) -> list[Node]: ...
+    async def save_page(self, page: Node, chunks: list[Node]) -> None: ...
+    async def delete_page(self, slug: str) -> None: ...
+
     async def vector_search(self, label: str, vec: list[float], k: int) -> list[tuple[Node, float]]: ...
     async def neighborhood(self, keys: list[str], hops: int, limit: int) -> list[Node]: ...
     async def entities_for_episodes(self, episode_ids: list[str]) -> list[Node]: ...
@@ -62,6 +69,8 @@ class MemoryBackend:
         self.entities: dict[str, Node] = {}
         self.episodes: dict[str, Node] = {}
         self.summaries: dict[str, Node] = {}
+        self.pages: dict[str, Node] = {}
+        self.page_chunks: dict[str, Node] = {}
         self.relations: dict[str, Node] = {}
         self.mentions: set[tuple[str, str]] = set()  # (episode_id, entity_key)
         self.logs: list[Node] = []
@@ -175,10 +184,34 @@ class MemoryBackend:
     async def delete_summary(self, scope: str) -> None:
         self.summaries.pop(scope, None)
 
+    # Pages
+    async def find_page(self, slug: str) -> Node | None:
+        p = self.pages.get(slug)
+        return copy.deepcopy(p) if p else None
+
+    async def list_pages(self) -> list[Node]:
+        return sorted((copy.deepcopy(p) for p in self.pages.values()), key=lambda p: p["slug"])
+
+    async def save_page(self, page: Node, chunks: list[Node]) -> None:
+        await self.delete_page(page["slug"])
+        self.pages[page["slug"]] = copy.deepcopy(page)
+        for c in chunks:
+            self.page_chunks[c["id"]] = copy.deepcopy(c)
+
+    async def delete_page(self, slug: str) -> None:
+        self.pages.pop(slug, None)
+        for cid in [cid for cid, c in self.page_chunks.items() if c["page"] == slug]:
+            del self.page_chunks[cid]
+
     # Lecture
     def _pool(self, label: str) -> list[Node]:
         return list(
-            {"Entity": self.entities, "Episode": self.episodes, "Summary": self.summaries}[label].values()
+            {
+                "Entity": self.entities,
+                "Episode": self.episodes,
+                "Summary": self.summaries,
+                "PageChunk": self.page_chunks,
+            }[label].values()
         )
 
     async def vector_search(self, label: str, vec: list[float], k: int) -> list[tuple[Node, float]]:
@@ -249,4 +282,5 @@ class MemoryBackend:
             "episodes": len(self.episodes),
             "pending_episodes": sum(1 for e in self.episodes.values() if not e["processed"]),
             "summaries": len(self.summaries),
+            "pages": len(self.pages),
         }

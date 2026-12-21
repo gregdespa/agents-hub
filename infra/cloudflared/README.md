@@ -15,8 +15,9 @@ Côté orchestrateur, renseigner `CF_ACCESS_TEAM_DOMAIN` (ex. `moncompte.cloudfl
 en plus du filtrage de Cloudflare. L'app installée (PWA) passe par la même application Access : le manifeste est
 chargé avec `crossorigin="use-credentials"` pour que le cookie de session l'accompagne.
 
-Le serveur MCP doit rester joignable par les routines de nuit : ne pas le mettre derrière une
-politique Access interactive, sinon les routines ne pourront plus s'authentifier.
+Le serveur MCP doit rester joignable par les routines de nuit et par les connecteurs claude.ai (qui appellent
+depuis les serveurs d'Anthropic, par `kg.<domaine>/c/<MCP_TOKEN_CLAUDE>/mcp`) : ne pas le mettre derrière une
+politique Access, sinon ni les routines ni claude.ai ne pourront plus s'authentifier.
 
 ## Extension Chrome Autofill
 

@@ -178,9 +178,45 @@ async def test_latency_with_larger_graph(kg):
 
 def test_schema_statements_inject_dimension():
     stmts = schema_statements(1024)
-    assert len(stmts) == 11
+    assert len(stmts) == 14
     assert all("$dim" not in s for s in stmts)
-    assert sum("vector.dimensions`: 1024" in s for s in stmts) == 3
+    assert sum("vector.dimensions`: 1024" in s for s in stmts) == 4
+
+
+# Pages
+
+
+async def test_pages_write_append_search_and_undo(kg):
+    r = await kg.write_page(
+        "hackathons", "Hackathons", "# Hackathons\n\n- Mistral x ClickHouse : finaliste", "b1", "claude"
+    )
+    assert r["created"] is True
+    await kg.append_to_page("hackathons", "Junction : 2e place", "2026-12-20", "b2", "claude")
+    page = await kg.get_page("hackathons")
+    assert page["text"].endswith("- 2026-12-20 : Junction : 2e place\n")
+    await kg.append_to_page("cv", "Stage chez Acme", "2026-12-21", "b2", "claude", title="Mises à jour du CV")
+    assert [p["slug"] for p in await kg.list_pages()] == ["cv", "hackathons"]
+    assert (await kg.get_page("cv"))["title"] == "Mises à jour du CV"
+
+    res = await search_context(kg.backend, kg.embedder, "hackathon Mistral ClickHouse finaliste")
+    assert any(f.kind == "page" and "hackathons" in f.text for f in res.facts)
+
+    await kg.undo_batch("b2")  # retire l'ajout et la page cv
+    assert "Junction" not in (await kg.get_page("hackathons"))["text"]
+    assert await kg.get_page("cv") is None
+    await kg.undo_batch("b1")
+    assert await kg.list_pages() == []
+    res = await search_context(kg.backend, kg.embedder, "hackathon Mistral ClickHouse finaliste")
+    assert not any(f.kind == "page" for f in res.facts)
+
+
+async def test_long_page_is_chunked(kg):
+    text = "\n\n".join(
+        f"## Section {i}\n" + ("Projet agents IA et knowledge graph. " * 60) for i in range(12)
+    )
+    await kg.write_page("projets", "Projets", text, "b", "claude")
+    chunks = [c for c in kg.backend.page_chunks.values() if c["page"] == "projets"]
+    assert len(chunks) > 3 and (await kg.get_page("projets"))["text"] == text
 
 
 # Collecteurs

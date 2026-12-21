@@ -9,7 +9,12 @@ from neo4j import AsyncDriver, AsyncGraphDatabase
 from .backend import Node
 
 SCHEMA_FILE = Path(__file__).with_name("schema.cypher")
-VECTOR_INDEX = {"Entity": "entity_embedding", "Episode": "episode_embedding", "Summary": "summary_embedding"}
+VECTOR_INDEX = {
+    "Entity": "entity_embedding",
+    "Episode": "episode_embedding",
+    "Summary": "summary_embedding",
+    "PageChunk": "pagechunk_embedding",
+}
 
 
 def schema_statements(dim: int) -> list[str]:
@@ -170,6 +175,29 @@ class Neo4jBackend:
     async def delete_summary(self, scope: str) -> None:
         await self._run("MATCH (s:Summary {scope: $scope}) DELETE s", scope=scope)
 
+    # Pages
+    async def find_page(self, slug: str) -> Node | None:
+        rows = await self._run("MATCH (p:Page {slug: $slug}) RETURN p{.*} AS p", slug=slug)
+        return rows[0]["p"] if rows else None
+
+    async def list_pages(self) -> list[Node]:
+        rows = await self._run("MATCH (p:Page) RETURN p{.*} AS p ORDER BY p.slug")
+        return [r["p"] for r in rows]
+
+    async def save_page(self, page: Node, chunks: list[Node]) -> None:
+        # Une seule transaction : la page et ses morceaux changent ensemble.
+        async def work(tx) -> None:
+            await tx.run("MATCH (c:PageChunk {page: $slug}) DELETE c", slug=page["slug"])
+            await tx.run("MERGE (p:Page {slug: $slug}) SET p = $props", slug=page["slug"], props=page)
+            await tx.run("UNWIND $chunks AS c CREATE (n:PageChunk) SET n = c", chunks=chunks)
+
+        async with self.driver.session(database=self.database) as session:
+            await session.execute_write(work)
+
+    async def delete_page(self, slug: str) -> None:
+        await self._run("MATCH (c:PageChunk {page: $slug}) DELETE c", slug=slug)
+        await self._run("MATCH (p:Page {slug: $slug}) DELETE p", slug=slug)
+
     # Lecture
     async def vector_search(self, label: str, vec: list[float], k: int) -> list[tuple[Node, float]]:
         rows = await self._run(
@@ -243,6 +271,6 @@ class Neo4jBackend:
         rows = await self._run(
             "RETURN COUNT { (:Entity) } AS entities, COUNT { ()-[:REL]->() } AS relations, "
             "COUNT { (:Episode) } AS episodes, COUNT { (:Episode {processed: false}) } AS pending_episodes, "
-            "COUNT { (:Summary) } AS summaries"
+            "COUNT { (:Summary) } AS summaries, COUNT { (:Page) } AS pages"
         )
         return rows[0]

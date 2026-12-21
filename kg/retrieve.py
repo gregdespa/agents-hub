@@ -1,6 +1,6 @@
 """search_context : sous-graphe pertinent pour une question, sans aucun appel LLM.
 
-1. top-k vectoriel sur Entity, Summary et Episode (embedding local de la question) ;
+1. top-k vectoriel sur Entity, Summary, Episode et PageChunk (embedding local de la question) ;
 2. expansion à 1 ou 2 sauts depuis les entités trouvées (et celles que mentionnent les épisodes trouvés) ;
 3. classement simple : score vectoriel, fraîcheur, nombre de liens ;
 4. sortie compacte : un fait par ligne, plafonnée à environ context_max_tokens.
@@ -95,6 +95,7 @@ async def search_context(
     entity_hits = await backend.vector_search("Entity", vec, k)
     summary_hits = await backend.vector_search("Summary", vec, max(2, k // 3))
     episode_hits = await backend.vector_search("Episode", vec, k)
+    page_hits = await backend.vector_search("PageChunk", vec, max(2, k // 2))
 
     # Entités de départ : trouvées directement, ou mentionnées par un épisode pertinent (score atténué).
     seeds: dict[str, float] = {e["key"]: s for e, s in entity_hits}
@@ -116,6 +117,17 @@ async def search_context(
                 kind="summary",
                 text=f"[synthèse {s['scope']} · {_day(s.get('updated_at'))}] {_short(s['text'], 600)}",
                 score=rank(score, freshness(s.get("updated_at"), now), 10) + 0.1,  # injectée en priorité
+            )
+        )
+    for c, score in page_hits:
+        if score <= 0.2:
+            continue
+        facts.append(
+            Fact(
+                kind="page",
+                text=f"[page {c['page']} · {_day(c.get('updated_at'))}] {_short(c['text'], 500)}",
+                # Écrites à la main : comptées comme fraîches, un cran sous les synthèses.
+                score=rank(score, max(0.5, freshness(c.get("updated_at"), now)), 5) + 0.05,
             )
         )
     for e, score in entity_hits:

@@ -229,6 +229,63 @@ class KnowledgeGraph:
     async def get_summary(self, scope: str) -> Node | None:
         return _public(await self.backend.find_summary(scope))
 
+    # Pages : markdown libre écrit par Grégoire ou ses sessions Claude (hackathons, CV, projets…).
+    # Le texte complet est gardé tel quel ; ses morceaux sont indexés pour search_context. Aucun LLM.
+    async def _save_page(self, slug: str, title: str, text: str, created_at: str | None) -> Node:
+        now = now_iso()
+        page = {
+            "slug": slug,
+            "title": title,
+            "text": text,
+            "created_at": created_at or now,
+            "updated_at": now,
+        }
+        pieces = chunk_text(text) or [text]
+        vectors = await self.embedder.embed([f"{title}\n{piece}" for piece in pieces])
+        chunks = [
+            {
+                "id": str(uuid.uuid4()),
+                "page": slug,
+                "title": title,
+                "text": piece,
+                "updated_at": now,
+                "embedding": v,
+            }
+            for piece, v in zip(pieces, vectors, strict=True)
+        ]
+        await self.backend.save_page(page, chunks)
+        return page
+
+    async def list_pages(self) -> list[Node]:
+        return [
+            {"slug": p["slug"], "title": p["title"], "updated_at": p["updated_at"], "chars": len(p["text"])}
+            for p in await self.backend.list_pages()
+        ]
+
+    async def get_page(self, slug: str) -> Node | None:
+        return await self.backend.find_page(slug)
+
+    async def write_page(self, slug: str, title: str, text: str, batch: str, actor: str) -> dict[str, Any]:
+        prev = await self.backend.find_page(slug)
+        page = await self._save_page(slug, title, text, (prev or {}).get("created_at"))
+        await self._log(batch, actor, "write_page", {"slug": slug, "prev": prev})
+        return {"ok": True, "slug": slug, "created": prev is None, "chars": len(page["text"])}
+
+    async def append_to_page(
+        self, slug: str, entry: str, day: str, batch: str, actor: str, title: str | None = None
+    ) -> dict[str, Any]:
+        prev = await self.backend.find_page(slug)
+        line = f"- {day} : {entry.strip()}"
+        if prev:
+            text = f"{prev['text'].rstrip()}\n{line}\n"
+            title = prev["title"]
+        else:
+            title = title or slug.replace("-", " ").capitalize()
+            text = f"# {title}\n\n{line}\n"
+        page = await self._save_page(slug, title, text, (prev or {}).get("created_at"))
+        await self._log(batch, actor, "write_page", {"slug": slug, "prev": prev})
+        return {"ok": True, "slug": slug, "created": prev is None, "chars": len(page["text"])}
+
     # Lecture d'une entité (outil get_entity, vue web)
     async def get_entity(self, name: str) -> dict[str, Any] | None:
         e = await self.backend.find_entity(entity_key(name))
@@ -256,7 +313,7 @@ class KnowledgeGraph:
 
     # Annulation d'un lot (kg/undo.py)
     async def undo_batch(self, batch: str) -> dict[str, int]:
-        counts = {"entities": 0, "relations": 0, "summaries": 0, "episodes": 0, "skipped": 0}
+        counts = {"entities": 0, "relations": 0, "summaries": 0, "pages": 0, "episodes": 0, "skipped": 0}
         for entry in reversed(await self.backend.logs_for_batch(batch)):
             payload = json.loads(entry["payload"])
             op = entry["op"]
@@ -285,6 +342,13 @@ class KnowledgeGraph:
                 else:
                     await self.backend.delete_summary(payload["scope"])
                 counts["summaries"] += 1
+            elif op == "write_page":
+                prev = payload.get("prev")
+                if prev:
+                    await self._save_page(prev["slug"], prev["title"], prev["text"], prev.get("created_at"))
+                else:
+                    await self.backend.delete_page(payload["slug"])
+                counts["pages"] += 1
             elif op == "mark_processed":
                 counts["episodes"] += await self.backend.unmark_processed(batch)
             else:

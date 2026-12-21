@@ -33,7 +33,7 @@ extension Chrome Autofill ── /extension/* (jeton dédié) ── profil, can
 | Dossier | Rôle |
 |---|---|
 | `kg/` | Graphe : types fermés, découpage, embeddings avec cache, `search_context` sans LLM (< 1 s), journal et annulation des écritures, collecteurs, ingestion de secours Mistral |
-| `mcp_server/` | Serveur FastMCP (outils de lecture, d'écriture et de dépôt d'épisodes, trois tokens) |
+| `mcp_server/` | Serveur FastMCP (lecture, écriture, épisodes, pages ; quatre tokens, URL secrète pour claude.ai) |
 | `orchestrator/` | API, routeur, boucle d'agent (6 tours en conversation), client Mistral, coûts, validations, notifications, planification |
 | `orchestrator/agents/*.yaml` | 12 agents : assistant, dev, etudes, business, et les 8 agents repris de hapaxio |
 | `orchestrator/connectors.yaml` | Connecteurs MCP externes : liste blanche, liste noire, actions soumises à validation |
@@ -41,6 +41,33 @@ extension Chrome Autofill ── /extension/* (jeton dédié) ── profil, can
 | `extension/` | Extension Chrome Autofill : remplit les candidatures, « Ask Mistral » par les routes `/extension/*` |
 | `web/static/` | App : `index.html`, `app.js`, `app.css`, `manifest.webmanifest`, `sw.js`, icônes |
 | `infra/` | Docker Compose, tunnel Cloudflare, ClickHouse, sauvegardes, clés VAPID, icônes, déploiement |
+
+## Brancher tes sessions Claude (pages)
+
+Toute session Claude (claude.ai web, mobile, desktop, Claude Code, n'importe quel compte) peut lire et compléter
+la mémoire sans dépenser de crédits Mistral : Claude rédige sur l'abonnement, le serveur MCP ne fait qu'indexer
+(bge-m3 en local). Les **pages** sont du markdown libre (`hackathons`, `cv`, `projets`…) ; leurs morceaux sont
+indexés à l'écriture et ressortent dans `search_context`, y compris pour les agents de l'app.
+
+| Outil | Rôle |
+|---|---|
+| `search_context` | Faits du graphe et passages de pages pertinents pour une question |
+| `list_pages`, `read_page` | Lire les pages |
+| `append_to_page` | Ajouter une ligne datée (page créée au besoin) |
+| `write_page` | Remplacer tout le texte d'une page (annulable : `kg.cli undo <batch>`) |
+
+1. `.env` : `MCP_TOKEN_CLAUDE=$(openssl rand -hex 32)`, puis relancer le service `mcp`.
+2. **claude.ai** (pour chaque compte) : Réglages > Connecteurs > Ajouter un connecteur personnalisé, URL
+   `https://kg.<domaine>/c/<MCP_TOKEN_CLAUDE>/mcp`. Les connecteurs claude.ai n'envoient pas d'en-tête : le jeton
+   est dans l'URL, garde-la secrète (la changer : nouveau token dans `.env`).
+3. **Claude Code** : `claude mcp add --transport http --scope user agents-hub https://kg.<domaine>/mcp
+   --header "Authorization: Bearer <MCP_TOKEN_CLAUDE>"`.
+4. Pour que chaque session s'en serve seule, dans les préférences du profil claude.ai (ou `~/.claude/CLAUDE.md`) :
+   « Pour tout contexte sur moi, consulte agents-hub (`search_context`, `read_page`). Quand je te donne une info
+   durable (hackathon, CV, projet), ajoute-la avec `append_to_page`. »
+
+Ce jeton lit le graphe et gère les pages, rien d'autre : ni entités, ni épisodes (qui pourraient déclencher
+l'ingestion de secours Mistral).
 
 ## Démarrer en local
 
